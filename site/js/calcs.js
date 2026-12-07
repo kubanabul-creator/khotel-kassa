@@ -1,6 +1,6 @@
 {
 const NOT_REVENUE = ['Размен валюты'];
-const NOT_COST = ['Размен валюты', 'Сдача гостю'];
+const NOT_COST = ['Размен валюты', 'Сдача гостю', 'Инкассация'];
 window.kxPick = (dates, p) => {
   if (p === 'all') return dates.slice();
   if (/^\d{4}-\d{2}$/.test(p)) return dates.filter((d) => d.slice(0, 7) === p);
@@ -179,7 +179,7 @@ dash.calc('expcat', {
 
 dash.calc('expdaily', {
   title: 'Расходы по дням и статьям',
-  description: 'Каждый день выбранного периода: выдачи из кассы по статьям, в сомах. Размен и сдача — отдельной колонкой, в итог не входят.',
+  description: 'Каждый день выбранного периода: выдачи из кассы по статьям, в сомах. Размен, сдача и инкассация — отдельной колонкой, в итог не входят.',
   inputs: ['ops', 'daily'],
   fn: (ops, daily) => {
     const sel = window.kxPick(daily.map((d) => d.date), dash.params().day || 'last');
@@ -246,7 +246,7 @@ dash.calc('weekout', {
     const days = window.kxWeek(daily.map((d) => d.date), dash.params().week);
     const ORDER = ['Закуп', 'Авансы и выдачи', 'Вода', 'Трансфер', 'Хозрасходы', 'Возврат гостю'];
     const blank = (category) => ({category, d0: 0, d1: 0, d2: 0, d3: 0, d4: 0, d5: 0, d6: 0, total: 0});
-    const rows = ORDER.map(blank), tot = blank('Итого расходов'), excl = blank('Размен и сдача (не в итоге)');
+    const rows = ORDER.map(blank), tot = blank('Итого расходов'), excl = blank('Размен, сдача, инкассация (не в итоге)');
     ops.filter((r) => days.includes(r.date) && r.kind === 'Расход' && r.currency === 'KGS').forEach((r) => {
       const k = 'd' + days.indexOf(r.date), v = +r.amount_kgs;
       if (NOT_COST.includes(r.category)) { excl[k] += v; excl.total += v; return; }

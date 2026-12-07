@@ -151,7 +151,7 @@ const BANK = {'Наличные': ['var(--blue)', 'Н'], 'Оптима': ['var(-
   'Dingo': ['var(--amber)', 'D'], 'Директор QR': ['var(--violet)', 'Д'], 'Не указан': ['var(--grey)', '?']};
 const bankColor = (b) => (BANK[b] || BANK['Не указан'])[0];
 const CAT = {'Закуп': ['cart', 'var(--orange)'], 'Авансы и выдачи': ['user', 'var(--violet)'], 'Вода': ['drop', 'var(--sky)'], 'Трансфер': ['car', 'var(--blue)'],
-  'Хозрасходы': ['box', 'var(--green)'], 'Возврат гостю': ['undo', 'var(--red)'], 'Сдача гостю': ['coins', 'var(--grey)'], 'Размен валюты': ['coins', 'var(--grey)']};
+  'Хозрасходы': ['box', 'var(--green)'], 'Возврат гостю': ['undo', 'var(--red)'], 'Сдача гостю': ['coins', 'var(--grey)'], 'Размен валюты': ['coins', 'var(--grey)'], 'Инкассация': ['coins', 'var(--grey)']};
 const AVC = ['var(--blue)', 'var(--violet)', 'var(--green)', 'var(--orange)', 'var(--sky)', 'var(--rose)'];
 const chip = (label, color, letter) => {
   const s = document.createElement('span'); s.className = 'who';
@@ -511,7 +511,7 @@ dash.draw('explist-rows', (tb) => {
   if (!list) return;
   if (!list.length) { const tr = document.createElement('tr'); td(tr, 'За этот период расходов не было.', 'ok').colSpan = 7; tb.append(tr); return; }
   list.forEach((r) => opRow(tb, r, [[r.day + ', ' + WD[new Date(r.date + 'T00:00:00Z').getUTCDay()]], [r.shift], [r.item], [r.category], [r.amount, 'amt'], [r.currency], [r.note]],
-    ['Размен валюты', 'Сдача гостю'].includes(r.category) ? 'aside' : null));
+    ['Размен валюты', 'Сдача гостю', 'Инкассация'].includes(r.category) ? 'aside' : null));
   applySearch(tb);
 });
 
@@ -600,7 +600,7 @@ const weekRows = (tb, id, key, totalName, asideNames) => {
   });
 };
 dash.draw('weekin-rows', (tb) => weekRows(tb, 'weekin', 'source', 'Итого поступлений', ['Доллары, USD (не в итоге)']));
-dash.draw('weekout-rows', (tb) => weekRows(tb, 'weekout', 'category', 'Итого расходов', ['Размен и сдача (не в итоге)', 'Наличные в кассе на конец дня']));
+dash.draw('weekout-rows', (tb) => weekRows(tb, 'weekout', 'category', 'Итого расходов', ['Размен, сдача, инкассация (не в итоге)', 'Наличные в кассе на конец дня']));
 // Неделя против прошлой
 dash.draw('wk-cmp', (el) => {
   const d = dash.data('weektot');

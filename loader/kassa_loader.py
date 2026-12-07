@@ -9,7 +9,14 @@
   SUPABASE_URL          адрес проекта, https://xxxx.supabase.co
   SUPABASE_SERVICE_KEY  service role key (секрет, только для этого скрипта)
   GOOGLE_SA_JSON        путь к JSON-файлу сервисного аккаунта Google
-  KASSA_SHEET_ID        id Google-таблицы (необязательно, по умолчанию «Касса декабрь»)
+  KASSA_FOLDER_ID       папка Google Drive с таблицами кассы: все таблицы в ней и в подпапках
+                        находятся сами (нужен Drive API и доступ «Читатель» к папке)
+  KASSA_SHEET_ID        id таблиц вне папки, через запятую (по умолчанию «Касса декабрь»)
+  KASSA_FROM            с какой даты брать смены, ГГГГ-ММ-ДД (по умолчанию 2026-02-01:
+                        до этого листы были в другом формате)
+
+Если одна и та же смена есть в нескольких таблицах, берётся та таблица,
+в которой больше всего смен этого месяца (то есть таблица этого месяца).
 
 Запуск:  python3 loader/kassa_loader.py            загрузить в Supabase
          python3 loader/kassa_loader.py --dry-run  только разобрать и показать итоги
@@ -20,13 +27,18 @@ import math
 import os
 import re
 import sys
-from datetime import datetime, timezone
+from collections import Counter
+from datetime import date, datetime, timedelta, timezone
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DEFAULT_SHEET_ID = "1kt961g7Tu-p6pcuTUjy56SWOJBd_p4MFUTXpFqFLpPI"
+DEFAULT_FROM = "2026-02-01"
+# Название листа после приведения к единому виду: «01.12.2026 А»
 TITLE_RE = re.compile(r"^\s*(\d{2})\.(\d{2})\.(\d{4})\s+(\S+)\s*$")
+# Как листы называют на самом деле: «01.12.2026 А», « 01.10.26 B», «01/03/26 A»
+SRC_TITLE_RE = re.compile(r"^\s*(\d{1,2})[./](\d{1,2})[./](\d{4}|\d{2})\s*(\S+)\s*$")
 LAT = {"A": "А", "B": "В", "a": "а", "e": "е", "o": "о", "c": "с", "p": "р", "x": "х"}
-NOT_COST = ("Размен валюты", "Сдача гостю")
+NOT_COST = ("Размен валюты", "Сдача гостю", "Инкассация")
 
 
 # ---------- настройки ----------
@@ -52,22 +64,119 @@ def need(name):
 
 # ---------- чтение Google-таблицы ----------
 
-def fetch_sheets(sheet_id, sa_path):
+FOLDER = "application/vnd.google-apps.folder"
+SHEET = "application/vnd.google-apps.spreadsheet"
+
+
+def google_session(sa_path, drive):
     from google.oauth2 import service_account
     from google.auth.transport.requests import AuthorizedSession
 
     if not os.path.exists(sa_path):
         sys.exit("Файл сервисного аккаунта не найден: %s" % sa_path)
-    creds = service_account.Credentials.from_service_account_file(
-        sa_path, scopes=["https://www.googleapis.com/auth/spreadsheets.readonly"])
-    s = AuthorizedSession(creds)
-    r = s.get("https://sheets.googleapis.com/v4/spreadsheets/%s" % sheet_id, params={
-        "includeGridData": "true",
-        "fields": "sheets(properties(title),data(rowData(values(effectiveValue))))",
-    }, timeout=60)
+    scopes = ["https://www.googleapis.com/auth/spreadsheets.readonly"]
+    if drive:
+        scopes.append("https://www.googleapis.com/auth/drive.readonly")
+    creds = service_account.Credentials.from_service_account_file(sa_path, scopes=scopes)
+    return AuthorizedSession(creds)
+
+
+def _get(s, url, params, what):
+    r = s.get(url, params=params, timeout=120)
     if r.status_code != 200:
-        sys.exit("Google Таблицы ответили %s: %s" % (r.status_code, r.text[:300]))
+        sys.exit("Google ответил %s при «%s»: %s" % (r.status_code, what, r.text[:300]))
     return r.json()
+
+
+def drive_list(s, q):
+    out, token = [], None
+    while True:
+        p = {"q": q, "fields": "nextPageToken,files(id,name,mimeType,modifiedTime)", "pageSize": 1000,
+             "supportsAllDrives": "true", "includeItemsFromAllDrives": "true"}
+        if token:
+            p["pageToken"] = token
+        j = _get(s, "https://www.googleapis.com/drive/v3/files", p, "список файлов в папке")
+        out.extend(j.get("files", []))
+        token = j.get("nextPageToken")
+        if not token:
+            return out
+
+
+def find_files(s, folder_id, extra_ids, since):
+    """Таблицы кассы: все таблицы в папке и подпапках, изменённые после since, плюс таблицы по id."""
+    files = {}
+    if folder_id:
+        todo, seen = [folder_id], set()
+        while todo:
+            fid = todo.pop()
+            if fid in seen:
+                continue
+            seen.add(fid)
+            for f in drive_list(s, "'%s' in parents and trashed=false" % fid):
+                if f["mimeType"] == FOLDER:
+                    todo.append(f["id"])
+                elif f["mimeType"] == SHEET and f["modifiedTime"][:10] >= since:
+                    files[f["id"]] = f
+    for fid in extra_ids:
+        if fid not in files:
+            files[fid] = _get(s, "https://www.googleapis.com/drive/v3/files/%s" % fid,
+                              {"fields": "id,name,mimeType,modifiedTime", "supportsAllDrives": "true"},
+                              "сведения о таблице %s" % fid)
+    return [f for f in files.values() if not re.match(r"(?i)\s*(copy of|копия)", f.get("name", ""))]
+
+
+def canon_title(title):
+    """« 01.10.26 B» -> ('01.10.2026 В', '2026-10-01'); не дата смены -> None."""
+    m = SRC_TITLE_RE.match(title)
+    if not m:
+        return None
+    d, mo, y, letter = m.groups()
+    if len(y) == 2:
+        y = "20" + y
+    try:
+        iso = date(int(y), int(mo), int(d)).isoformat()
+    except ValueError:
+        return None
+    return "%02d.%02d.%s %s" % (int(d), int(mo), y, cyr(letter).upper()), iso
+
+
+def pick_sheets(books, since, until):
+    """books: [(сведения о файле, ответ Sheets API)]. Одна смена -> один лист, из таблицы её месяца."""
+    best, used = {}, Counter()
+    for meta, api in books:
+        found = []
+        for sh in api.get("sheets", []):
+            c = canon_title(sh["properties"]["title"])
+            if c and since <= c[1] <= until:
+                found.append((c, sh))
+        months = Counter(c[1][:7] for c, _ in found)
+        for (key, iso), sh in found:
+            rank = (months[iso[:7]], meta.get("modifiedTime", ""))
+            if key not in best or rank > best[key][0]:
+                best[key] = (rank, sh, meta.get("name", meta.get("id")))
+    sheets = []
+    for key, (_, sh, name) in best.items():
+        sh = dict(sh)
+        sh["properties"] = dict(sh["properties"], title=key)
+        sheets.append(sh)
+        used[name] += 1
+    return {"sheets": sheets}, used
+
+
+def fetch_all(sa_path, folder_id, extra_ids, since):
+    s = google_session(sa_path, drive=bool(folder_id))
+    if folder_id:
+        files = find_files(s, folder_id, extra_ids, since)
+    else:
+        files = [{"id": i, "name": i} for i in extra_ids]
+    books = []
+    for f in files:
+        api = _get(s, "https://sheets.googleapis.com/v4/spreadsheets/%s" % f["id"], {
+            "includeGridData": "true",
+            "fields": "sheets(properties(title),data(rowData(values(effectiveValue))))",
+        }, "чтение таблицы «%s»" % f.get("name", f["id"]))
+        books.append((f, api))
+    return books
 
 
 def cells_of(sheet):
@@ -114,7 +223,11 @@ def room(v):
         return ""
     if isinstance(v, (int, float)):
         if float(v).is_integer():
-            return str(int(v))
+            # Как String(number) в JavaScript: «201205206211213000000», а от 1e21 — «2.01205211212213e+29»
+            if abs(v) >= 1e21:
+                return repr(float(v))
+            from decimal import Decimal
+            return format(Decimal(repr(float(v))), "f").split(".")[0]
         a, b = ("%.3f" % v).split(".")
         return a + ", " + b
     return re.sub(r"\s+", " ", str(v)).strip().replace(".", ", ")
@@ -146,6 +259,8 @@ def pay_of(t):
 
 
 def expense_type(t, fx):
+    # Инкассация — наличные сдают владельцу, это не расход отеля
+    if "инкасс" in t: return "Инкассация"
     if "размен" in t: return "Размен валюты"
     if "сдача" in t or fx: return "Сдача гостю"
     if "закуп" in t: return "Закуп"
@@ -286,8 +401,7 @@ def parse(api):
 
     handovers = []
     for o in ops:
-        t = ((o["item"] or "") + " " + (o["note"] or "")).lower()
-        if o["kind"] == "Расход" and ("инкасс" in t or ("сдал" in t and "директор" in t)):
+        if o["kind"] == "Расход" and o["category"] == "Инкассация":
             handovers.append(dict(id=o["id"], sheet=o["sheet"], date=o["date"], shift=o["shift"],
                                   amount=o["amount"], currency=o["currency"], note=o["note"] or o["item"]))
     return shifts, ops, handovers
@@ -357,23 +471,30 @@ def main():
     ap = argparse.ArgumentParser(description="Загрузка кассы K Hotel из Google-таблицы в Supabase")
     ap.add_argument("--dry-run", action="store_true", help="только разобрать таблицу, в Supabase ничего не писать")
     ap.add_argument("--from-json", help="разобрать сохранённый ответ Google API вместо запроса (для проверки)")
-    ap.add_argument("--dump", help="сохранить ответ Google API в этот файл (для проверки, НЕ в папку репозитория)")
+    ap.add_argument("--dump", help="сохранить ответы Google API в этот файл (для проверки, НЕ в папку репозитория)")
     args = ap.parse_args()
     load_env()
 
+    since = os.environ.get("KASSA_FROM", "").strip() or DEFAULT_FROM
+    until = (date.today() + timedelta(days=1)).isoformat()
     if args.from_json:
         with open(args.from_json, encoding="utf-8") as fh:
-            api = json.load(fh)
+            raw = json.load(fh)
+        books = raw if isinstance(raw, list) else [({"name": args.from_json}, raw)]
     else:
         sa = need("GOOGLE_SA_JSON")
         if not os.path.isabs(sa):
             sa = os.path.join(ROOT, sa)
-        api = fetch_sheets(os.environ.get("KASSA_SHEET_ID") or DEFAULT_SHEET_ID, sa)
+        ids = [x.strip() for x in (os.environ.get("KASSA_SHEET_ID") or DEFAULT_SHEET_ID).split(",") if x.strip()]
+        books = fetch_all(sa, os.environ.get("KASSA_FOLDER_ID", "").strip(), ids, since)
         if args.dump:
             with open(args.dump, "w", encoding="utf-8") as fh:
-                json.dump(api, fh, ensure_ascii=False)
+                json.dump(books, fh, ensure_ascii=False)
 
+    api, used = pick_sheets(books, since, until)
     shifts, ops, handovers = parse(api)
+    print("Таблиц прочитано: %d. Смены взяты из: %s." % (len(books), ", ".join(
+        "«%s» (%d)" % (n, c) for n, c in sorted(used.items(), key=lambda x: -x[1])) or "—"))
     print(summary(shifts, ops))
     if args.dry_run:
         return
