@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src https://uahuayvbykjiwllmvqsk.supabase.co wss://uahuayvbykjiwllmvqsk.supabase.co; base-uri 'none'; form-action 'none'">
+<title>Касса K Hotel</title>
+<link rel="stylesheet" href="css/kx.css">
+</head>
+<body>
+<div class="kx kx-auth" id="auth">
+<form class="authcard" id="auth-form" autocomplete="on">
+<div class="brand"><span class="logo"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 21V5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v16"/><path d="M2 21h20M9 7h1M14 7h1M9 11h1M14 11h1M10 21v-4h4v4"/></svg></span><div><b>K Hotel</b><small>Касса ресепшена</small></div></div>
+<h1>Вход в отчёт</h1>
+<p class="lede">Введите почту. Мы пришлём ссылку для входа, пароль не нужен. Отчёт видят только почты из списка владельца.</p>
+<label class="set"><span>Почта</span><input type="email" id="auth-email" required autocomplete="email" inputmode="email" placeholder="name@example.com"></label>
+<button type="submit" class="btn primary" id="auth-btn">Получить ссылку</button>
+<p class="msg" id="auth-msg" role="status" aria-live="polite"></p>
+</form>
+</div>
+
+<div class="kx" id="app" hidden>
+<aside class="side">
+<div class="brand"><span class="logo"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 21V5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v16"/><path d="M2 21h20M9 7h1M14 7h1M9 11h1M14 11h1M10 21v-4h4v4"/></svg></span><div><b>K Hotel</b><small>Касса ресепшена</small></div></div>
+<nav class="tabs" role="tablist" aria-label="Разделы отчёта">
+<button type="button" role="tab" data-tab="overview" aria-selected="true"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>Обзор</button>
+<button type="button" role="tab" data-tab="income" aria-selected="false"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 7V5.5A1.5 1.5 0 0 0 17.5 4H5a2 2 0 0 0 0 4h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6"/><path d="M16.5 14h.01"/></svg>Откуда деньги</button>
+<button type="button" role="tab" data-tab="expenses" aria-selected="false"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2z"/><path d="M9 8h6M9 12h6M9 16h3"/></svg>Расходы</button>
+<button type="button" role="tab" data-tab="week" aria-selected="false"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2.5"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>Неделя</button>
+<button type="button" role="tab" data-tab="analytics" aria-selected="false"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 6-6"/><path d="M16 8h4v4"/></svg>Аналитика</button>
+</nav>
+<div class="seg" role="group" aria-label="Тема">
+<button type="button" data-theme="light" aria-pressed="false" aria-label="Светлая тема" title="Светлая тема"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg></button>
+<button type="button" data-theme="dark" aria-pressed="false" aria-label="Тёмная тема" title="Тёмная тема"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 14.5A8.5 8.5 0 1 1 9.5 3.5a7 7 0 0 0 11 11z"/></svg></button>
+<button type="button" data-theme="auto" aria-pressed="true" aria-label="Тема как в системе" title="Как в системе"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg></button>
+</div>
+<div class="me"><span id="who"></span><button type="button" class="link" id="logout">Выйти</button></div>
+<div class="promo">
+<div class="pl">Сейчас в кассе</div>
+<div data-draw="side-now" data-source="daily">—</div>
+<button type="button" class="btn solid" data-goto="week">Сводка за неделю</button>
+</div>
+</aside>
+
+<main class="main">
+<header class="head">
+<div>
+<h1>Движение денег</h1>
+<p class="loaded" id="loaded-at"></p>
+<p class="lede period-only">За <b data-draw="period">—</b> поступило <b data-draw="lede-income" data-source="kpi" data-field="income" data-row="0">—</b> сом: <b data-draw="lede-cash" data-source="kpi" data-field="cash" data-row="0">—</b> наличными и <b data-draw="lede-card" data-source="kpi" data-field="card" data-row="0">—</b> картой и QR. На расходы выдано <b data-draw="lede-exp" data-source="kpi" data-field="expense" data-row="0">—</b> сом, наличных на конец <b data-draw="lede-close" data-source="kpi" data-field="close" data-row="0">—</b> сом.</p>
+<p class="lede week-only" hidden>Каждый день недели: сколько денег поступило и откуда, и на что ушли наличные.</p>
+</div>
+<div class="tools">
+<label class="pick period-only" for="day-pick"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2.5"/><path d="M3 10h18M8 3v4M16 3v4"/></svg><span class="vh">Период отчёта</span><select id="day-pick" class="dash-select" data-draw="day-pick" data-source="daily"></select></label>
+<button type="button" class="btn print-btn" data-print title="Печать или сохранение в PDF"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9V3h12v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M6 14h12v7H6z"/></svg>Печать / PDF</button>
+</div>
+</header>
+
+<section class="tab" id="tab-overview" role="tabpanel">
+<div class="alert" id="incasso" data-draw="incasso" data-source="daily" role="status" hidden></div>
+<div class="kpis" id="kpis">
+<div class="card kpi" id="kpi-income"><span class="ic green"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17l6-6 4 4 8-8"/><path d="M14 7h7v7"/></svg></span><div><div class="l">Поступления, сом</div><div class="v dash-skeleton" data-draw="k-income" data-source="kpi" data-field="income" data-row="0">—</div><div class="s" data-draw="k-income-d"></div></div></div>
+<div class="card kpi" id="kpi-cash"><span class="ic blue"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 12h.01M18 12h.01"/></svg></span><div><div class="l">Наличными, сом</div><div class="v dash-skeleton" data-draw="k-cash" data-source="kpi" data-field="cash" data-row="0">—</div><div class="s" data-draw="k-cash-d"></div></div></div>
+<div class="card kpi" id="kpi-card"><span class="ic violet"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2.5"/><path d="M2 10h20M6 15h4"/></svg></span><div><div class="l">Картой и QR, сом</div><div class="v dash-skeleton" data-draw="k-card" data-source="kpi" data-field="card" data-row="0">—</div><div class="s" data-draw="k-card-d"></div></div></div>
+<div class="card kpi" id="kpi-exp"><span class="ic orange"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7l6 6 4-4 8 8"/><path d="M14 17h7v-7"/></svg></span><div><div class="l">Расходы из кассы, сом</div><div class="v dash-skeleton" data-draw="k-exp" data-source="kpi" data-field="expense" data-row="0">—</div><div class="s" data-draw="k-exp-d"></div></div></div>
+<div class="card kpi" id="kpi-close"><span class="ic sky"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="15" rx="2.5"/><circle cx="12" cy="11.5" r="3"/><path d="M12 8.5v-1M7 19v2M17 19v2"/></svg></span><div><div class="l">Наличные в кассе, сом</div><div class="v dash-skeleton" data-draw="k-close" data-source="kpi" data-field="close" data-row="0">—</div><div class="s" data-draw="k-close-d"></div></div></div>
+<div class="card kpi" id="kpi-usd"><span class="ic amber"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v20"/><path d="M17 6.5C16.2 5 14.4 4 12 4 9.2 4 7.5 5.4 7.5 7.5c0 4.5 9.5 2.5 9.5 7.5 0 2.1-2 3.5-5 3.5-2.6 0-4.5-1-5.5-2.8"/></svg></span><div><div class="l">Доллары в кассе, USD</div><div class="v dash-skeleton" data-draw="k-usd" data-source="kpi" data-field="usd_close" data-row="0">—</div><div class="s" data-draw="k-usd-d"></div></div></div>
+</div>
+
+<div class="row r21">
+<div class="card" id="daily-chart">
+<div class="card-h"><div><h2>Поступления и расходы <span data-draw="chart-unit">—</span></h2><p class="sub">Нажмите на столбец, чтобы открыть этот день или месяц.</p></div></div>
+<div class="legend"><span><i class="sw0"></i>Наличные</span><span><i class="sw1"></i>Карта и QR</span><span><i class="sw2"></i>Расходы из кассы</span></div>
+<div class="chartbox" data-draw="daily" data-source="daily"></div>
+</div>
+<div class="card" id="channels">
+<div class="card-h"><h2>Откуда пришли деньги</h2><button type="button" class="link" data-goto="income">Подробно →</button></div>
+<div class="donut" data-draw="channels" data-source="channels"></div>
+<p class="note">На личный QR директора: <b data-draw="dirqr" data-source="kpi" data-field="dirqr" data-row="0">—</b> сом, <b data-draw="dirqr-share" data-source="kpi" data-field="dirqr_share" data-row="0">—</b> всего безнала.</p>
+</div>
+</div>
+
+<div class="row r11">
+<div class="card" id="exp-card">
+<div class="card-h"><h2>На что ушли наличные</h2><button type="button" class="link" data-goto="expenses">Подробно →</button></div>
+<div class="prog" data-draw="expcat" data-source="expcat"></div>
+</div>
+<div class="card" id="checks">
+<div class="card-h"><div><h2>Что проверить</h2><p class="sub">Расчётный остаток = начало смены + приход наличными − расход. Сравнивается с тем, что записал кассир.</p></div></div>
+<ul class="issues" data-draw="issues" data-source="shifts"></ul>
+</div>
+</div>
+
+<div class="card" id="shifts">
+<div class="card-h"><h2>Сверка кассы по сменам</h2></div>
+<div class="scroll">
+<table data-source="shifts" data-row-key="key">
+<thead><tr><th data-field="key">Смена</th><th data-field="handed_by">Кассир</th><th class="num" data-field="start_kgs">На начало</th><th class="num" data-field="cash_in">Приход нал.</th><th class="num" data-field="cash_out">Расход нал.</th><th class="num" data-field="calc_kgs">Остаток расчёт</th><th class="num" data-field="rec_kgs">Записано</th><th class="num" data-field="diff_kgs">Разница</th><th class="num" data-field="card">Карта и QR</th><th data-field="taken_by">Принял(а)</th><th data-field="status">Статус</th></tr></thead>
+<tbody data-draw="shift-rows"></tbody>
+</table>
+</div>
+</div>
+
+<div class="card" id="ops">
+<div class="card-h"><h2>Все операции за период</h2><label class="find"><span class="vh">Поиск по операциям</span><input type="search" class="search" data-search="op-rows" placeholder="Поиск: номер, сумма, примечание"><span class="cnt"></span></label></div>
+<div class="scroll">
+<table data-source="ops" data-row-key="n">
+<thead><tr><th data-field="day">День</th><th data-field="shift">Смена</th><th data-field="item">Номер или статья</th><th data-field="kind">Операция</th><th data-field="category">Тип</th><th data-field="channel">Куда</th><th class="num" data-field="amount">Сумма</th><th data-field="currency">Валюта</th><th data-field="note">Примечание</th></tr></thead>
+<tbody data-draw="op-rows"></tbody>
+</table>
+</div>
+</div>
+</section>
+
+<section class="tab" id="tab-income" role="tabpanel" hidden>
+<div class="row r21">
+<div class="card" id="sources">
+<div class="card-h"><div><h2>Банк и способ оплаты</h2><p class="sub">QR или карта определяется по примечанию кассира.</p></div></div>
+<div class="scroll">
+<table data-source="sources" data-row-key="source">
+<thead><tr><th data-field="source">Источник</th><th class="num" data-field="qr">QR</th><th class="num" data-field="card">Карта</th><th class="num" data-field="nopay">Не указано</th><th class="num" data-field="total">Всего, сом</th><th data-field="share">Доля</th><th class="num" data-field="count">Платежей</th></tr></thead>
+<tbody data-draw="src-rows"></tbody>
+</table>
+</div>
+<p class="note">Доллары в итог не входят: за период поступило <b data-draw="usd-in" data-source="kpi" data-field="usd_in" data-row="0">—</b> USD.</p>
+</div>
+<div class="card" id="channels-2">
+<div class="card-h"><h2>Доли источников</h2></div>
+<div class="donut" data-draw="channels" data-source="channels"></div>
+</div>
+</div>
+
+<div class="card" id="incdaily">
+<div class="card-h"><div><h2>Поступления по дням</h2><p class="sub">Каждый день периода: сколько пришло наличными и на какой банк, в сомах.</p></div></div>
+<div class="scroll">
+<table data-source="incdaily" data-row-key="day">
+<thead><tr><th data-field="day">День</th><th class="num" data-field="cash">Наличные</th><th class="num" data-field="optima">Оптима</th><th class="num" data-field="kicb">KICB</th><th class="num" data-field="kkb">ККБ</th><th class="num" data-field="dingo">Dingo</th><th class="num" data-field="dirqr">Директор QR</th><th class="num" data-field="unknown">Банк не указан</th><th class="num" data-field="total">Итого, сом</th><th class="num" data-field="usd">USD</th></tr></thead>
+<tbody data-draw="incdaily-rows"></tbody>
+</table>
+</div>
+</div>
+
+<div class="row r11">
+<div class="card" id="inctype">
+<div class="card-h"><h2>За что поступили деньги</h2></div>
+<div class="scroll">
+<table data-source="inctype" data-row-key="category">
+<thead><tr><th data-field="category">Вид</th><th class="num" data-field="cash">Наличными</th><th class="num" data-field="card">Картой и QR</th><th class="num" data-field="total">Всего, сом</th><th class="num" data-field="share">Доля</th></tr></thead>
+<tbody data-draw="type-rows"></tbody>
+</table>
+</div>
+</div>
+<div class="card" id="nobank">
+<div class="card-h"><div><h2>Безнал без банка в примечании</h2><p class="sub">Чтобы отчёт был точным, пишите в примечании банк: Оптима, KICB, ККБ, Dingo или «директор QR».</p></div></div>
+<div class="scroll">
+<table data-source="ops" data-row-key="n">
+<thead><tr><th data-field="day">День</th><th data-field="shift">Смена</th><th data-field="item">Номер</th><th data-field="category">Вид</th><th class="num" data-field="amount">Сумма</th><th data-field="note">Примечание</th></tr></thead>
+<tbody data-draw="nobank-rows"></tbody>
+</table>
+</div>
+</div>
+</div>
+</section>
+
+<section class="tab" id="tab-expenses" role="tabpanel" hidden>
+<div class="card" id="expcat-card">
+<div class="card-h"><div><h2>На что ушли наличные</h2><p class="sub">Размен валюты и сдача гостю с оплаты в долларах показаны серым и в расходы не входят.</p></div></div>
+<div class="prog wide" data-draw="expcat" data-source="expcat"></div>
+</div>
+
+<div class="card" id="budget-card">
+<div class="card-h"><div><h2>Лимиты на <span data-draw="fc-month" data-source="forecast">—</span></h2><p class="sub">Сколько выдано по статье за месяц и сколько это от лимита. Оранжевым — при том же темпе лимит будет превышен к концу месяца.</p></div><button type="button" class="link" data-settings>Задать лимиты →</button></div>
+<div class="prog wide" data-draw="budget" data-source="expmonth"></div>
+</div>
+
+<div class="card" id="expdaily">
+<div class="card-h"><div><h2>Расходы по дням</h2><p class="sub">Каждый день периода: сколько выдано из кассы и на что, в сомах.</p></div></div>
+<div class="scroll">
+<table data-source="expdaily" data-row-key="day">
+<thead><tr><th data-field="day">День</th><th class="num" data-field="zakup">Закуп</th><th class="num" data-field="avans">Авансы</th><th class="num" data-field="voda">Вода</th><th class="num" data-field="transfer">Трансфер</th><th class="num" data-field="hoz">Хозрасходы</th><th class="num" data-field="refund">Возврат</th><th class="num" data-field="total">Итого, сом</th><th class="num" data-field="excluded">Размен и сдача</th></tr></thead>
+<tbody data-draw="expdaily-rows"></tbody>
+</table>
+</div>
+</div>
+
+<div class="card" id="explist">
+<div class="card-h"><h2>Все расходы за период</h2><label class="find"><span class="vh">Поиск по расходам</span><input type="search" class="search" data-search="explist-rows" placeholder="Поиск: кому, сумма, примечание"><span class="cnt"></span></label></div>
+<div class="scroll">
+<table data-source="ops" data-row-key="n">
+<thead><tr><th data-field="day">День</th><th data-field="shift">Смена</th><th data-field="item">На что или кому</th><th data-field="category">Статья</th><th class="num" data-field="amount">Сумма</th><th data-field="currency">Валюта</th><th data-field="note">Примечание</th></tr></thead>
+<tbody data-draw="explist-rows"></tbody>
+</table>
+</div>
+</div>
+</section>
+
+<section class="tab" id="tab-week" role="tabpanel" hidden>
+<div class="weeknav">
+<span class="wl" data-draw="week-label" data-source="week">—</span>
+<button type="button" class="btn" data-week="prev"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>Раньше</button>
+<button type="button" class="btn" data-week="next">Позже<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+<button type="button" class="btn" data-week="last">Последняя неделя</button>
+</div>
+<p class="lede">За неделю поступило <b data-draw="wk-in" data-source="weekin" data-field="total" data-where="source=Итого поступлений">—</b> сом, на расходы выдано <b data-draw="wk-out" data-source="weekout" data-field="total" data-where="category=Итого расходов">—</b> сом. Наличных в кассе на конец недели: <b data-draw="wk-close" data-source="weekout" data-field="total" data-where="category=Наличные в кассе на конец дня">—</b> сом.<span data-draw="wk-cmp" data-source="weektot"></span></p>
+
+<div class="card" id="week-days">
+<div class="card-h"><div><h2>Каждый день недели</h2><p class="sub">Синим — поступило, оранжевым — выдано на расходы. Нажмите на день, чтобы открыть его отчёт.</p></div></div>
+<div class="strip" data-draw="weekstrip" data-source="week"></div>
+</div>
+
+<div class="card" id="week-chart">
+<div class="card-h"><h2>Неделя на графике</h2></div>
+<div class="legend"><span><i class="sw0"></i>Наличные</span><span><i class="sw1"></i>Карта и QR</span><span><i class="sw2"></i>Расходы из кассы</span></div>
+<div class="chartbox" data-draw="weekchart" data-source="week"></div>
+</div>
+
+<div class="card" id="weekin">
+<div class="card-h"><h2>Поступления: откуда и сколько каждый день</h2></div>
+<div class="scroll">
+<table data-source="weekin" data-row-key="source">
+<thead><tr><th data-field="source">Источник</th><th class="num wk" data-field="d0"><span data-draw="wh" data-i="0">—</span></th><th class="num wk" data-field="d1"><span data-draw="wh" data-i="1">—</span></th><th class="num wk" data-field="d2"><span data-draw="wh" data-i="2">—</span></th><th class="num wk" data-field="d3"><span data-draw="wh" data-i="3">—</span></th><th class="num wk" data-field="d4"><span data-draw="wh" data-i="4">—</span></th><th class="num wk" data-field="d5"><span data-draw="wh" data-i="5">—</span></th><th class="num wk" data-field="d6"><span data-draw="wh" data-i="6">—</span></th><th class="num" data-field="total">За неделю</th></tr></thead>
+<tbody data-draw="weekin-rows"></tbody>
+</table>
+</div>
+</div>
+
+<div class="card" id="weekout">
+<div class="card-h"><h2>Расходы: на что ушло каждый день</h2></div>
+<div class="scroll">
+<table data-source="weekout" data-row-key="category">
+<thead><tr><th data-field="category">Статья</th><th class="num wk" data-field="d0"><span data-draw="wh" data-i="0">—</span></th><th class="num wk" data-field="d1"><span data-draw="wh" data-i="1">—</span></th><th class="num wk" data-field="d2"><span data-draw="wh" data-i="2">—</span></th><th class="num wk" data-field="d3"><span data-draw="wh" data-i="3">—</span></th><th class="num wk" data-field="d4"><span data-draw="wh" data-i="4">—</span></th><th class="num wk" data-field="d5"><span data-draw="wh" data-i="5">—</span></th><th class="num wk" data-field="d6"><span data-draw="wh" data-i="6">—</span></th><th class="num" data-field="total">За неделю</th></tr></thead>
+<tbody data-draw="weekout-rows"></tbody>
+</table>
+</div>
+</div>
+</section>
+
+<section class="tab" id="tab-analytics" role="tabpanel" hidden>
+<div class="card" id="forecast">
+<div class="card-h"><div><h2>Прогноз на <span data-draw="fc-month" data-source="forecast">—</span></h2><p class="sub" data-draw="fc-sub" data-source="forecast">—</p></div></div>
+<div class="stats">
+<div class="stat"><div class="l">В среднем в день</div><div class="v dash-skeleton" data-draw="fc-avg" data-source="forecast" data-field="avg_income" data-row="0">—</div><div class="s">поступлений, сом</div></div>
+<div class="stat"><div class="l">Поступления за месяц</div><div class="v dash-skeleton" data-draw="fc-inc" data-source="forecast" data-field="f_income" data-row="0">—</div><div class="s">сом, прогноз</div></div>
+<div class="stat"><div class="l">Расходы из кассы за месяц</div><div class="v dash-skeleton" data-draw="fc-exp" data-source="forecast" data-field="f_expense" data-row="0">—</div><div class="s">сом, прогноз</div></div>
+</div>
+<div class="legend"><span><i class="sw0"></i>Поступления с начала месяца</span><span><i class="sw2"></i>Расходы с начала месяца</span><span>пунктир — прогноз</span></div>
+<div class="chartbox sm" data-draw="fcchart" data-source="forecast"></div>
+</div>
+
+<div class="row r11">
+<div class="card" id="weekdays">
+<div class="card-h"><div><h2>По дням недели</h2><p class="sub">Сколько в среднем поступает и тратится за один день, по всем данным. В скобках — сколько таких дней в таблице.</p></div></div>
+<div class="legend"><span><i class="sw0"></i>Наличные</span><span><i class="sw1"></i>Карта и QR</span><span><i class="sw2"></i>Расходы из кассы</span></div>
+<div class="chartbox" data-draw="wdchart" data-source="weekdays"></div>
+<p class="note" data-draw="wd-best" data-source="weekdays"></p>
+</div>
+<div class="card" id="settings">
+<div class="card-h"><div><h2>Настройки</h2><p class="sub">Сохраняются в этом браузере. На другом устройстве их нужно задать заново.</p></div></div>
+<form class="set" id="kx-settings">
+<label><span>Порог наличных в кассе, сом</span><input type="number" name="cash_limit" min="0" step="1000" inputmode="numeric"><small>Если в кассе больше, на «Обзоре» появится напоминание сдать наличные. 0 — не напоминать.</small></label>
+<div class="grp"><div class="gl">Лимиты расходов на месяц, сом</div>
+<div class="grid">
+<label><span>Закуп</span><input type="number" data-cat="Закуп" min="0" step="1000" inputmode="numeric" placeholder="не задан"></label>
+<label><span>Авансы и выдачи</span><input type="number" data-cat="Авансы и выдачи" min="0" step="1000" inputmode="numeric" placeholder="не задан"></label>
+<label><span>Вода</span><input type="number" data-cat="Вода" min="0" step="500" inputmode="numeric" placeholder="не задан"></label>
+<label><span>Трансфер</span><input type="number" data-cat="Трансфер" min="0" step="1000" inputmode="numeric" placeholder="не задан"></label>
+<label><span>Хозрасходы</span><input type="number" data-cat="Хозрасходы" min="0" step="1000" inputmode="numeric" placeholder="не задан"></label>
+<label><span>Возврат гостю</span><input type="number" data-cat="Возврат гостю" min="0" step="1000" inputmode="numeric" placeholder="не задан"></label>
+</div></div>
+<div class="act"><button type="submit" class="btn">Сохранить</button><span class="saved" aria-live="polite"></span></div>
+</form>
+</div>
+</div>
+
+<div class="card" id="cashiers">
+<div class="card-h"><div><h2>Кассиры за период</h2><p class="sub">Смена засчитывается тому, кто её сдал. Недостача — записанный остаток меньше расчётного, излишек — больше.</p></div></div>
+<div class="scroll">
+<table data-source="cashiers" data-row-key="name">
+<thead><tr><th data-field="name">Кассир</th><th class="num" data-field="shifts">Смен</th><th class="num" data-field="income">Поступления</th><th class="num" data-field="avg">В среднем за смену</th><th class="num" data-field="expense">Расходы</th><th class="num" data-field="issues">С замечаниями</th><th class="num" data-field="short">Недостача</th><th class="num" data-field="surplus">Излишек</th><th class="num" data-field="nobank">Безнал без банка</th></tr></thead>
+<tbody data-draw="cashier-rows"></tbody>
+</table>
+</div>
+</div>
+</section>
+
+<details class="card" id="method">
+<summary>Как считаются цифры</summary>
+<p>Данные берутся из Google-таблицы «Касса декабрь», из всех листов смен вида «ДД.ММ.ГГГГ А» и «ДД.ММ.ГГГГ В». Скрипт загрузки переносит их в базу раз в час, время последней загрузки показано под заголовком.</p>
+<p>Поступления: наличные в сомах и оплаты картой и QR. Доллары считаются отдельно, размен валюты в поступления не входит. Расходы: всё, что выдано из кассы в сомах, кроме размена валюты и сдачи гостю. Остаток наличных: записанный кассиром на конец последней смены; если не записан, берётся расчётный.</p>
+<p>Банк по безналу определяется по примечанию (KICB, Оптима, ККБ, Dingo, «директор кюар»), иначе платёж попадает в «Банк не указан». Способ оплаты: «QR», если в примечании есть QR или «кюар»; «Карта», если есть card или «карта».</p>
+<p>Сравнение на карточках: для дня — с предыдущим днём, для месяца — с теми же числами прошлого месяца. На «Неделе» — с теми же днями неделей раньше.</p>
+<p>Прогноз на месяц: средние поступления и расходы за день с данными, умноженные на оставшиеся дни месяца. «По дням недели» считается по всем данным, а не по выбранному периоду.</p>
+<p>«Обзор», «Откуда деньги» и «Расходы» показывают период из списка вверху. «Неделя» показывает неделю с понедельника по воскресенье, по умолчанию последнюю.</p>
+</details>
+</main>
+</div>
+
+<script src="js/vendor/d3.min.js"></script>
+<script src="js/vendor/supabase.min.js"></script>
+<script src="js/config.js"></script>
+<script src="js/runtime.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

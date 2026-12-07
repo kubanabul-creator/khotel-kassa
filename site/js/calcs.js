@@ -1,0 +1,366 @@
+{
+const NOT_REVENUE = ['Размен валюты'];
+const NOT_COST = ['Размен валюты', 'Сдача гостю'];
+window.kxPick = (dates, p) => {
+  if (p === 'all') return dates.slice();
+  if (/^\d{4}-\d{2}$/.test(p)) return dates.filter((d) => d.slice(0, 7) === p);
+  if (dates.includes(p)) return [p];
+  return dates.slice(-1);
+};
+window.kxMonth = (dates, p) => /^\d{4}-\d{2}$/.test(p || '') ? p : dates.includes(p) ? p.slice(0, 7) : dates.length ? dates[dates.length - 1].slice(0, 7) : null;
+window.kxWeek = (dates, p) => {
+  const monday = (iso) => { const d = new Date(iso + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() - (d.getUTCDay() + 6) % 7); return d.toISOString().slice(0, 10); };
+  const days = (mon) => [0, 1, 2, 3, 4, 5, 6].map((n) => { const d = new Date(mon + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); });
+  const base = /^\d{4}-\d{2}-\d{2}$/.test(p || '') ? p : dates[dates.length - 1];
+  return base ? days(monday(base)) : [];
+};
+
+dash.calc('daily', {
+  title: 'Итоги по дням',
+  description: 'Приход наличными и картой, расходы и остаток на конец каждого дня.',
+  inputs: ['ops', 'shifts'],
+  fn: (ops, shifts) => {
+    const dates = [...new Set(shifts.map((s) => s.date))].sort();
+    return dates.map((date) => {
+      const o = ops.filter((r) => r.date === date);
+      const sum = (f) => o.filter(f).reduce((a, r) => a + (+r.amount_kgs), 0);
+      const cash = sum((r) => r.kind === 'Приход' && r.method === 'Наличные' && r.currency === 'KGS' && !NOT_REVENUE.includes(r.category));
+      const card = sum((r) => r.kind === 'Приход' && r.method === 'Карта/QR');
+      const expense = sum((r) => r.kind === 'Расход' && r.currency === 'KGS' && !NOT_COST.includes(r.category));
+      const dirqr = sum((r) => r.channel === 'Директор QR');
+      const usd_in = o.filter((r) => r.kind === 'Приход' && r.currency === 'USD' && !NOT_REVENUE.includes(r.category)).reduce((a, r) => a + (+r.amount), 0);
+      const sh = shifts.filter((s) => s.date === date);
+      const last = sh[sh.length - 1];
+      const close = last.rec_kgs == null ? +last.calc_kgs : +last.rec_kgs;
+      const usd_close = last.rec_usd == null ? +last.calc_usd : +last.rec_usd;
+      return {date, day: last.day, month: date.slice(0, 7), cash, card, income: cash + card, expense, dirqr, usd_in, close, usd_close};
+    });
+  }
+});
+
+dash.calc('kpi', {
+  title: 'Итоги выбранного периода',
+  description: 'Сумма по дням выбранного периода (день, месяц или весь период); для дня — сравнение с предыдущим днём, для месяца — с теми же днями прошлого месяца.',
+  inputs: ['daily'],
+  fn: (daily) => {
+    const p = dash.params().day || 'last';
+    const sel = window.kxPick(daily.map((d) => d.date), p);
+    const rows = daily.filter((d) => sel.includes(d.date));
+    if (!rows.length) return [];
+    const MONTHS = ['январь', 'февраль', 'март', 'апрель', 'май', 'июнь', 'июль', 'август', 'сентябрь', 'октябрь', 'ноябрь', 'декабрь'];
+    const full = (iso) => iso.slice(8, 10) + '.' + iso.slice(5, 7) + '.' + iso.slice(0, 4);
+    const tot = (k) => rows.reduce((a, r) => a + r[k], 0);
+    const first = rows[0], lastRow = rows[rows.length - 1];
+    const isMonth = /^\d{4}-\d{2}$/.test(p);
+    let period;
+    if (isMonth) period = MONTHS[+p.slice(5, 7) - 1] + ' ' + p.slice(0, 4);
+    else if (rows.length === 1) period = full(first.date);
+    else period = (first.date.slice(0, 4) === lastRow.date.slice(0, 4) ? first.day : full(first.date)) + '–' + full(lastRow.date);
+    const i = daily.indexOf(first);
+    const MDAT = ['январю', 'февралю', 'марту', 'апрелю', 'маю', 'июню', 'июлю', 'августу', 'сентябрю', 'октябрю', 'ноябрю', 'декабрю'];
+    const MGEN = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
+    let prevRows = null, prevLabel = null;
+    if (!isMonth && rows.length === 1 && i > 0) { prevRows = [daily[i - 1]]; prevLabel = daily[i - 1].day; }
+    if (isMonth) {
+      const yy = +p.slice(0, 4), mm = +p.slice(5, 7);
+      const pm = mm === 1 ? (yy - 1) + '-12' : yy + '-' + String(mm - 1).padStart(2, '0');
+      const lastDom = +lastRow.date.slice(8, 10);
+      const dimPrev = new Date(Date.UTC(+pm.slice(0, 4), +pm.slice(5, 7), 0)).getUTCDate();
+      const pr = daily.filter((d) => d.month === pm && +d.date.slice(8, 10) <= lastDom);
+      if (pr.length) { prevRows = pr; prevLabel = lastDom >= dimPrev ? MDAT[+pm.slice(5, 7) - 1] : 'тем же дням ' + MGEN[+pm.slice(5, 7) - 1]; }
+    }
+    const ptot = (k) => prevRows ? prevRows.reduce((a, r) => a + r[k], 0) : null;
+    const prevLast = prevRows ? prevRows[prevRows.length - 1] : null;
+    const card = tot('card');
+    return [{
+      period, days: rows.length,
+      income: tot('income'), cash: tot('cash'), card, expense: tot('expense'),
+      close: lastRow.close, usd_close: lastRow.usd_close, usd_in: tot('usd_in'),
+      dirqr: tot('dirqr'), dirqr_share: card ? tot('dirqr') / card : 0,
+      prev_day: prevLabel,
+      prev_income: ptot('income'), prev_cash: ptot('cash'), prev_card: ptot('card'),
+      prev_expense: ptot('expense'), prev_close: prevLast ? prevLast.close : null, prev_usd: prevLast ? prevLast.usd_close : null
+    }];
+  }
+});
+
+dash.calc('channels', {
+  title: 'Поступления по источникам',
+  description: 'Наличные в кассу и безнал по банкам за выбранный период.',
+  inputs: ['ops'],
+  fn: (ops) => {
+    const sel = window.kxPick([...new Set(ops.map((r) => r.date))].sort(), dash.params().day || 'last');
+    const m = new Map();
+    ops.filter((r) => sel.includes(r.date) && r.kind === 'Приход' && r.currency === 'KGS' && !NOT_REVENUE.includes(r.category))
+      .forEach((r) => { const k = r.method === 'Наличные' ? 'Наличные' : r.channel; m.set(k, (m.get(k) || 0) + (+r.amount_kgs)); });
+    const total = [...m.values()].reduce((a, b) => a + b, 0);
+    return [...m].map(([channel, amount]) => ({channel, amount, share: total ? amount / total : 0})).sort((a, b) => b.amount - a.amount);
+  }
+});
+
+dash.calc('sources', {
+  title: 'Источники поступлений: банк и способ оплаты',
+  description: 'Поступления в сомах за выбранный период по банкам, с разбивкой на QR и карту; способ берётся из примечания.',
+  inputs: ['ops'],
+  fn: (ops) => {
+    const sel = window.kxPick([...new Set(ops.map((r) => r.date))].sort(), dash.params().day || 'last');
+    const ORDER = ['Наличные', 'Оптима', 'KICB', 'ККБ', 'Dingo', 'Директор QR', 'Не указан'];
+    const rows = ORDER.map((source) => ({source, qr: 0, card: 0, nopay: 0, total: 0, count: 0}));
+    ops.filter((r) => sel.includes(r.date) && r.kind === 'Приход' && r.currency === 'KGS' && !NOT_REVENUE.includes(r.category)).forEach((r) => {
+      const row = rows[ORDER.indexOf(r.method === 'Наличные' ? 'Наличные' : r.channel)];
+      const v = +r.amount_kgs;
+      row.total += v; row.count += 1;
+      if (r.method !== 'Наличные') { if (r.pay === 'QR') row.qr += v; else if (r.pay === 'Карта') row.card += v; else row.nopay += v; }
+    });
+    const out = rows.filter((r) => r.count);
+    const total = out.reduce((a, r) => a + r.total, 0);
+    out.forEach((r) => { r.share = total ? r.total / total : 0; });
+    out.sort((a, b) => b.total - a.total);
+    out.push({source: 'Итого', qr: out.reduce((a, r) => a + r.qr, 0), card: out.reduce((a, r) => a + r.card, 0), nopay: out.reduce((a, r) => a + r.nopay, 0), total, count: out.reduce((a, r) => a + r.count, 0), share: total ? 1 : 0});
+    return out;
+  }
+});
+
+dash.calc('inctype', {
+  title: 'Поступления по видам',
+  description: 'За что поступили деньги (проживание, предоплата, трансфер, мини-бар и т.д.) за выбранный период.',
+  inputs: ['ops'],
+  fn: (ops) => {
+    const sel = window.kxPick([...new Set(ops.map((r) => r.date))].sort(), dash.params().day || 'last');
+    const m = new Map();
+    ops.filter((r) => sel.includes(r.date) && r.kind === 'Приход' && r.currency === 'KGS' && !NOT_REVENUE.includes(r.category)).forEach((r) => {
+      const row = m.get(r.category) || {category: r.category, cash: 0, card: 0, total: 0};
+      if (r.method === 'Наличные') row.cash += +r.amount_kgs; else row.card += +r.amount_kgs;
+      row.total += +r.amount_kgs;
+      m.set(r.category, row);
+    });
+    const out = [...m.values()].sort((a, b) => b.total - a.total);
+    const total = out.reduce((a, r) => a + r.total, 0);
+    out.forEach((r) => { r.share = total ? r.total / total : 0; });
+    return out;
+  }
+});
+
+dash.calc('incdaily', {
+  title: 'Поступления по дням и источникам',
+  description: 'Каждый день выбранного периода: наличные и безнал по банкам, в сомах.',
+  inputs: ['ops', 'daily'],
+  fn: (ops, daily) => {
+    const sel = window.kxPick(daily.map((d) => d.date), dash.params().day || 'last');
+    const KEY = {'Наличные': 'cash', 'Оптима': 'optima', 'KICB': 'kicb', 'ККБ': 'kkb', 'Dingo': 'dingo', 'Директор QR': 'dirqr', 'Не указан': 'unknown'};
+    const WD = ['вс', 'пн', 'вт', 'ср', 'чт', 'пт', 'сб'];
+    const blank = () => ({cash: 0, optima: 0, kicb: 0, kkb: 0, dingo: 0, dirqr: 0, unknown: 0, total: 0, usd: 0});
+    const rows = daily.filter((d) => sel.includes(d.date)).map((d) => ({day: d.day, date: d.date, wd: WD[new Date(d.date + 'T00:00:00Z').getUTCDay()], ...blank()}));
+    const tot = {day: 'Итого', date: '', wd: '', ...blank()};
+    ops.filter((r) => sel.includes(r.date) && r.kind === 'Приход' && !NOT_REVENUE.includes(r.category)).forEach((r) => {
+      const row = rows.find((x) => x.date === r.date);
+      if (r.currency === 'USD') { row.usd += +r.amount; tot.usd += +r.amount; return; }
+      if (r.currency !== 'KGS') return;
+      const k = KEY[r.method === 'Наличные' ? 'Наличные' : r.channel];
+      row[k] += +r.amount_kgs; row.total += +r.amount_kgs; tot[k] += +r.amount_kgs; tot.total += +r.amount_kgs;
+    });
+    return rows.length > 1 ? [...rows, tot] : rows;
+  }
+});
+
+dash.calc('expcat', {
+  title: 'Расходы по статьям',
+  description: 'Выдачи из кассы в сомах за выбранный период; размен и сдача отмечены отдельно.',
+  inputs: ['ops'],
+  fn: (ops) => {
+    const sel = window.kxPick([...new Set(ops.map((r) => r.date))].sort(), dash.params().day || 'last');
+    const m = new Map();
+    ops.filter((r) => sel.includes(r.date) && r.kind === 'Расход' && r.currency === 'KGS')
+      .forEach((r) => m.set(r.category, (m.get(r.category) || 0) + (+r.amount_kgs)));
+    return [...m].map(([category, amount]) => ({category, amount, counted: !NOT_COST.includes(category)}))
+      .sort((a, b) => (b.counted - a.counted) || (b.amount - a.amount));
+  }
+});
+
+dash.calc('expdaily', {
+  title: 'Расходы по дням и статьям',
+  description: 'Каждый день выбранного периода: выдачи из кассы по статьям, в сомах. Размен и сдача — отдельной колонкой, в итог не входят.',
+  inputs: ['ops', 'daily'],
+  fn: (ops, daily) => {
+    const sel = window.kxPick(daily.map((d) => d.date), dash.params().day || 'last');
+    const KEY = {'Закуп': 'zakup', 'Авансы и выдачи': 'avans', 'Вода': 'voda', 'Трансфер': 'transfer', 'Хозрасходы': 'hoz', 'Возврат гостю': 'refund'};
+    const WD = ['вс', 'пн', 'вт', 'ср', 'чт', 'пт', 'сб'];
+    const blank = () => ({zakup: 0, avans: 0, voda: 0, transfer: 0, hoz: 0, refund: 0, total: 0, excluded: 0});
+    const rows = daily.filter((d) => sel.includes(d.date)).map((d) => ({day: d.day, date: d.date, wd: WD[new Date(d.date + 'T00:00:00Z').getUTCDay()], ...blank()}));
+    const tot = {day: 'Итого', date: '', wd: '', ...blank()};
+    ops.filter((r) => sel.includes(r.date) && r.kind === 'Расход' && r.currency === 'KGS').forEach((r) => {
+      const row = rows.find((x) => x.date === r.date);
+      const v = +r.amount_kgs;
+      if (NOT_COST.includes(r.category)) { row.excluded += v; tot.excluded += v; return; }
+      const k = KEY[r.category] || 'hoz';
+      row[k] += v; row.total += v; tot[k] += v; tot.total += v;
+    });
+    return rows.length > 1 ? [...rows, tot] : rows;
+  }
+});
+
+dash.calc('week', {
+  title: 'Неделя по дням',
+  description: 'Семь дней выбранной недели (пн–вс): поступления наличными и безналом, расходы и наличные в кассе на конец дня.',
+  inputs: ['daily'],
+  fn: (daily) => {
+    const days = window.kxWeek(daily.map((d) => d.date), dash.params().week);
+    const WD = ['пн', 'вт', 'ср', 'чт', 'пт', 'сб', 'вс'];
+    return days.map((date, i) => {
+      const d = daily.find((x) => x.date === date);
+      return {date, day: date.slice(8, 10) + '.' + date.slice(5, 7), wd: WD[i], has: !!d,
+        cash: d ? d.cash : 0, card: d ? d.card : 0, income: d ? d.income : 0, expense: d ? d.expense : 0,
+        close: d ? d.close : null, usd_in: d ? d.usd_in : 0};
+    });
+  }
+});
+
+dash.calc('weekin', {
+  title: 'Поступления за неделю по дням',
+  description: 'Строки — источники (наличные и банки), колонки — дни недели с понедельника, в сомах.',
+  inputs: ['ops', 'daily'],
+  fn: (ops, daily) => {
+    const days = window.kxWeek(daily.map((d) => d.date), dash.params().week);
+    const ORDER = ['Наличные', 'Оптима', 'KICB', 'ККБ', 'Dingo', 'Директор QR', 'Не указан'];
+    const blank = (source) => ({source, d0: 0, d1: 0, d2: 0, d3: 0, d4: 0, d5: 0, d6: 0, total: 0});
+    const rows = ORDER.map(blank), tot = blank('Итого поступлений'), usd = blank('Доллары, USD (не в итоге)');
+    ops.filter((r) => days.includes(r.date) && r.kind === 'Приход' && !NOT_REVENUE.includes(r.category)).forEach((r) => {
+      const k = 'd' + days.indexOf(r.date);
+      if (r.currency === 'USD') { usd[k] += +r.amount; usd.total += +r.amount; return; }
+      if (r.currency !== 'KGS') return;
+      const row = rows[ORDER.indexOf(r.method === 'Наличные' ? 'Наличные' : r.channel)];
+      row[k] += +r.amount_kgs; row.total += +r.amount_kgs; tot[k] += +r.amount_kgs; tot.total += +r.amount_kgs;
+    });
+    const out = rows.filter((r) => r.total);
+    out.push(tot);
+    if (usd.total) out.push(usd);
+    return out;
+  }
+});
+
+dash.calc('weekout', {
+  title: 'Расходы за неделю по дням',
+  description: 'Строки — статьи расходов, колонки — дни недели с понедельника, в сомах; ниже — наличные в кассе на конец дня.',
+  inputs: ['ops', 'daily'],
+  fn: (ops, daily) => {
+    const days = window.kxWeek(daily.map((d) => d.date), dash.params().week);
+    const ORDER = ['Закуп', 'Авансы и выдачи', 'Вода', 'Трансфер', 'Хозрасходы', 'Возврат гостю'];
+    const blank = (category) => ({category, d0: 0, d1: 0, d2: 0, d3: 0, d4: 0, d5: 0, d6: 0, total: 0});
+    const rows = ORDER.map(blank), tot = blank('Итого расходов'), excl = blank('Размен и сдача (не в итоге)');
+    ops.filter((r) => days.includes(r.date) && r.kind === 'Расход' && r.currency === 'KGS').forEach((r) => {
+      const k = 'd' + days.indexOf(r.date), v = +r.amount_kgs;
+      if (NOT_COST.includes(r.category)) { excl[k] += v; excl.total += v; return; }
+      const row = rows[ORDER.indexOf(r.category)] || rows[4];
+      row[k] += v; row.total += v; tot[k] += v; tot.total += v;
+    });
+    const out = rows.filter((r) => r.total);
+    out.push(tot);
+    if (excl.total) out.push(excl);
+    const close = blank('Наличные в кассе на конец дня');
+    days.forEach((date, i) => { const d = daily.find((x) => x.date === date); close['d' + i] = d ? d.close : null; });
+    const lastDay = days.slice().reverse().find((date) => daily.some((x) => x.date === date));
+    close.total = lastDay ? daily.find((x) => x.date === lastDay).close : null;
+    out.push(close);
+    return out;
+  }
+});
+dash.calc('weektot', {
+  title: 'Неделя против прошлой',
+  description: 'Поступления и расходы выбранной недели и тех же дней неделей раньше.',
+  inputs: ['daily'],
+  fn: (daily) => {
+    const days = window.kxWeek(daily.map((d) => d.date), dash.params().week);
+    const back = (iso) => { const d = new Date(iso + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() - 7); return d.toISOString().slice(0, 10); };
+    const cur = daily.filter((d) => days.includes(d.date));
+    const pd = cur.map((d) => back(d.date));
+    const prev = daily.filter((d) => pd.includes(d.date));
+    const s = (rs, k) => rs.reduce((a, r) => a + r[k], 0);
+    return [{income: s(cur, 'income'), expense: s(cur, 'expense'), days: cur.length,
+      prev_income: s(prev, 'income'), prev_expense: s(prev, 'expense'), prev_days: prev.length}];
+  }
+});
+
+dash.calc('forecast', {
+  title: 'Прогноз на месяц',
+  description: 'Месяц выбранного периода: средний день и прогноз поступлений и расходов до конца месяца (средний день × оставшиеся дни).',
+  inputs: ['daily'],
+  fn: (daily) => {
+    const month = window.kxMonth(daily.map((d) => d.date), dash.params().day || 'last');
+    const rows = month ? daily.filter((d) => d.month === month) : [];
+    if (!rows.length) return [];
+    const MN = ['январь', 'февраль', 'март', 'апрель', 'май', 'июнь', 'июль', 'август', 'сентябрь', 'октябрь', 'ноябрь', 'декабрь'];
+    const dim = new Date(Date.UTC(+month.slice(0, 4), +month.slice(5, 7), 0)).getUTCDate();
+    const lastDom = +rows[rows.length - 1].date.slice(8, 10);
+    const n = rows.length, left = Math.max(0, dim - lastDom);
+    const s = (k) => rows.reduce((a, r) => a + r[k], 0);
+    const income = s('income'), expense = s('expense');
+    return [{month, name: MN[+month.slice(5, 7) - 1] + ' ' + month.slice(0, 4), dim, days: n, last_dom: lastDom, left,
+      income, expense, avg_income: income / n, avg_expense: expense / n,
+      f_income: income + income / n * left, f_expense: expense + expense / n * left, done: left === 0}];
+  }
+});
+
+dash.calc('weekdays', {
+  title: 'По дням недели',
+  description: 'Средние поступления и расходы за один день для каждого дня недели, по всем данным.',
+  inputs: ['daily'],
+  fn: (daily) => {
+    const WD = ['пн', 'вт', 'ср', 'чт', 'пт', 'сб', 'вс'];
+    const FULL = ['Понедельник', 'Вторник', 'Среда', 'Четверг', 'Пятница', 'Суббота', 'Воскресенье'];
+    const PO = ['понедельникам', 'вторникам', 'средам', 'четвергам', 'пятницам', 'субботам', 'воскресеньям'];
+    return WD.map((wd, i) => {
+      const rs = daily.filter((d) => (new Date(d.date + 'T00:00:00Z').getUTCDay() + 6) % 7 === i);
+      const n = rs.length;
+      const a = (k) => n ? rs.reduce((x, r) => x + r[k], 0) / n : 0;
+      return {wd, name: FULL[i], po: PO[i], n, cash: a('cash'), card: a('card'), income: a('income'), expense: a('expense')};
+    });
+  }
+});
+
+dash.calc('cashiers', {
+  title: 'Кассиры за период',
+  description: 'По кассиру, сдавшему смену: число смен, поступления и расходы, смены с замечаниями, недостача и излишек по остатку, безнал без банка.',
+  inputs: ['shifts', 'ops'],
+  fn: (shifts, ops) => {
+    const sel = window.kxPick([...new Set(shifts.map((s) => s.date))].sort(), dash.params().day || 'last');
+    const m = new Map();
+    shifts.filter((s) => sel.includes(s.date)).forEach((s) => {
+      const name = s.handed_by || 'Не указан';
+      const r = m.get(name) || {name, shifts: 0, income: 0, cash: 0, card: 0, expense: 0, issues: 0, short: 0, surplus: 0, nobank: 0};
+      r.shifts += 1;
+      ops.filter((x) => x.date === s.date && x.shift === s.shift).forEach((x) => {
+        const v = +x.amount_kgs;
+        if (x.kind === 'Приход' && x.currency === 'KGS' && !NOT_REVENUE.includes(x.category)) {
+          r.income += v;
+          if (x.method === 'Наличные') r.cash += v; else { r.card += v; if (x.channel === 'Не указан') r.nobank += 1; }
+        }
+        if (x.kind === 'Расход' && x.currency === 'KGS' && !NOT_COST.includes(x.category)) r.expense += v;
+      });
+      if (s.notes) r.issues += 1;
+      if (s.diff_kgs != null) { if (s.diff_kgs < 0) r.short += -s.diff_kgs; else r.surplus += s.diff_kgs; }
+      m.set(name, r);
+    });
+    return [...m.values()].map((r) => ({...r, avg: r.shifts ? r.income / r.shifts : 0})).sort((a, b) => b.income - a.income);
+  }
+});
+
+dash.calc('expmonth', {
+  title: 'Расходы месяца по статьям',
+  description: 'Месяц выбранного периода: сколько выдано по каждой статье и сколько будет к концу месяца при том же темпе.',
+  inputs: ['ops', 'daily'],
+  fn: (ops, daily) => {
+    const month = window.kxMonth(daily.map((d) => d.date), dash.params().day || 'last');
+    const rows = month ? daily.filter((d) => d.month === month) : [];
+    const ORDER = ['Закуп', 'Авансы и выдачи', 'Вода', 'Трансфер', 'Хозрасходы', 'Возврат гостю'];
+    if (!rows.length) return [];
+    const dim = new Date(Date.UTC(+month.slice(0, 4), +month.slice(5, 7), 0)).getUTCDate();
+    const left = Math.max(0, dim - +rows[rows.length - 1].date.slice(8, 10)), n = rows.length;
+    const spent = ORDER.map(() => 0);
+    ops.filter((r) => r.date.slice(0, 7) === month && r.kind === 'Расход' && r.currency === 'KGS' && !NOT_COST.includes(r.category)).forEach((r) => {
+      const k = ORDER.indexOf(r.category);
+      spent[k < 0 ? 4 : k] += +r.amount_kgs;
+    });
+    return ORDER.map((category, i) => ({category, month, spent: spent[i], forecast: spent[i] + spent[i] / n * left}));
+  }
+});
+}

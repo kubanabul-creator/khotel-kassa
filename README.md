@@ -1,0 +1,116 @@
+# Касса K Hotel
+
+Закрытый отчёт по кассе ресепшена. Скрипт загрузки берёт листы смен из Google-таблицы и кладёт разобранные данные в Supabase. Сайт на GitHub Pages показывает отчёт только тем, кто вошёл по ссылке из почты и чья почта есть в списке.
+
+```
+Google-таблица ──(скрипт загрузки, раз в час)──▶ Supabase ──(вход по почте, RLS)──▶ сайт
+```
+
+## Что где лежит
+
+| Папка | Что внутри |
+|---|---|
+| `site/` | Сайт для GitHub Pages: вход, отчёт (вкладки «Обзор», «Откуда деньги», «Расходы», «Неделя», «Аналитика»), тема, печать |
+| `loader/` | Скрипт загрузки `kassa_loader.py` (Python) |
+| `supabase/schema.sql` | Таблицы и правила доступа (уже применены в проекте) |
+| `deploy/` | Примеры systemd service и timer для сервера |
+| `scripts/check_secrets.py` | Проверка перед commit: нет ли ключей и данных |
+
+В репозитории нет ни ключей, ни данных кассы. Ключи лежат только в `.env` и `secrets/`, а эти файлы в git не попадают.
+
+## Защита данных
+
+- На всех таблицах включена Row Level Security. Читать может только вошедший пользователь, чья почта есть в `allowed_emails`.
+- Без входа любой запрос возвращает пустой ответ `[]`.
+- Записывать может только скрипт загрузки по service key. У сайта есть только публичный ключ (publishable), записать им ничего нельзя.
+- Ссылку для входа можно получить только для почты из списка, остальным Supabase отказывает ещё при регистрации.
+
+## Запуск загрузки вручную
+
+1. Один раз установить библиотеки:
+   ```bash
+   python3 -m pip install --user -r loader/requirements.txt
+   ```
+2. Скопировать `.env.example` в `.env` и вписать значения:
+   - `SUPABASE_SERVICE_KEY`: Supabase → Project Settings → API Keys → `service_role` (secret);
+   - `GOOGLE_SA_JSON`: путь к JSON-файлу сервисного аккаунта, например `secrets/google-sa.json`.
+3. Проверить, что таблица читается, ничего не записывая:
+   ```bash
+   python3 loader/kassa_loader.py --dry-run
+   ```
+4. Загрузить:
+   ```bash
+   python3 loader/kassa_loader.py
+   ```
+
+Повторный запуск дублей не создаёт. Строки обновляются по ключу «лист + строка + вид», а строки, удалённые из таблицы, удаляются и из базы.
+
+### Сервисный аккаунт Google (один раз)
+
+1. Откройте https://console.cloud.google.com/, создайте проект (например, `khotel-kassa`).
+2. «APIs & Services» → «Library» → найдите **Google Sheets API** → Enable.
+3. «IAM & Admin» → «Service Accounts» → «Create service account», имя `kassa-reader`. Роли можно не выдавать.
+4. Откройте созданный аккаунт → «Keys» → «Add key» → «Create new key» → JSON. Файл скачается. Положите его в `secrets/google-sa.json`.
+5. Скопируйте почту аккаунта (вида `kassa-reader@...iam.gserviceaccount.com`) и откройте ей Google-таблицу «Касса декабрь»: «Настройки доступа» → добавить эту почту → **Читатель**.
+
+Когда начнётся новый месяц и появится новая таблица, откройте её этому же аккаунту и впишите её id в `KASSA_SHEET_ID` в `.env`.
+
+## Как добавить почту в список
+
+Supabase → проект `khotel-kassa` → SQL Editor:
+
+```sql
+insert into public.allowed_emails (email, note) values ('name@example.com', 'Администратор');
+```
+
+Почту пишите маленькими буквами. Как убрать почту из списка:
+
+```sql
+delete from public.allowed_emails where email = 'name@example.com';
+```
+
+После удаления человек сразу перестаёт видеть цифры, даже если уже вошёл.
+
+**Важно про письма.** Встроенная почта Supabase отправляет письма только участникам организации Supabase и не больше нескольких в час. Чтобы ссылки для входа приходили всем из списка, подключите свою почту: Supabase → Authentication → Emails → SMTP Settings.
+
+## Сайт
+
+- Адрес сайта нужно один раз добавить в Supabase: Authentication → URL Configuration → **Site URL** и **Redirect URLs** (например, `https://<логин>.github.io/khotel-kassa/`).
+- GitHub Pages: Settings → Pages → Source: **GitHub Actions**. Сайт (папка `site/`) публикуется сам после каждого push в `main` (`.github/workflows/pages.yml`).
+- Проверить локально:
+  ```bash
+  cd site && python3 -m http.server 8787
+  ```
+  Затем откройте http://127.0.0.1:8787. Для входа с локального адреса добавьте его в Redirect URLs.
+
+Порог инкассации и лимиты расходов задаются на вкладке «Аналитика» и хранятся в браузере.
+
+## На сервере (раз в час)
+
+```bash
+git clone <адрес репозитория> ~/khotel-kassa
+cd ~/khotel-kassa
+python3 -m pip install --user -r loader/requirements.txt
+# положить .env и secrets/google-sa.json вручную, затем:
+chmod 600 .env secrets/google-sa.json
+python3 loader/kassa_loader.py            # проверить вручную
+sudo cp deploy/kassa-loader.service deploy/kassa-loader.timer /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now kassa-loader.timer
+systemctl list-timers kassa-loader.timer   # когда следующий запуск
+journalctl -u kassa-loader.service -n 20   # что было при последнем запуске
+```
+
+## Перед каждым commit
+
+Проверка включается один раз:
+
+```bash
+git config core.hooksPath .githooks
+```
+
+После этого commit не пройдёт, если в нём есть ключи, json-файлы, `.env` или выгрузка листов кассы. Проверить весь репозиторий вручную:
+
+```bash
+python3 scripts/check_secrets.py --all
+```

@@ -1,0 +1,17 @@
+# Секреты: никогда не коммитить
+.env
+.env.*
+!.env.example
+secrets/
+*.json
+!site/**/*.json
+*.pem
+*.key
+
+# Выгрузки данных и мусор
+dumps/
+*.dump.json
+__pycache__/
+*.pyc
+.DS_Store
+.venv/

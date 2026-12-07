@@ -1,0 +1,766 @@
+{
+// Тема
+const THEME_KEY = 'kx-theme';
+let saved = 'auto';
+try { saved = localStorage.getItem(THEME_KEY) || 'auto'; } catch (e) {}
+const applyTheme = (t, save) => {
+  document.querySelectorAll('.kx').forEach((el) => {
+    el.classList.toggle('kx-light', t === 'light');
+    el.classList.toggle('kx-dark', t === 'dark');
+  });
+  document.querySelectorAll('.kx .seg button[data-theme]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.theme === t)));
+  if (save) { try { localStorage.setItem(THEME_KEY, t); } catch (e) {} }
+};
+applyTheme(saved, false);
+document.querySelectorAll('.kx .seg button[data-theme]').forEach((b) => b.addEventListener('click', () => applyTheme(b.dataset.theme, true)));
+
+// Вкладки
+const TABS = ['overview', 'income', 'expenses', 'week', 'analytics'];
+let current = 'overview';
+const showTab = (id) => {
+  if (!TABS.includes(id)) id = 'overview';
+  current = id;
+  document.querySelectorAll('.kx .tabs [data-tab]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tab === id)));
+  document.querySelectorAll('.kx section.tab').forEach((s) => { s.hidden = s.id !== 'tab-' + id; });
+  document.querySelectorAll('.kx .period-only').forEach((e) => { e.hidden = id === 'week'; });
+  document.querySelectorAll('.kx .week-only').forEach((e) => { e.hidden = id !== 'week'; });
+  dash.setLink('tab-' + id);
+  if (window.kxRerender) window.kxRerender();
+};
+window.kxShowTab = showTab;
+document.querySelectorAll('.kx .tabs [data-tab]').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.tab)));
+document.querySelectorAll('.kx [data-goto]').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.goto)));
+const fromHash = (location.hash || '').replace('#tab-', '');
+showTab(TABS.includes(fromHash) ? fromHash : 'overview');
+window.addEventListener('beforeprint', () => document.querySelectorAll('.kx section.tab').forEach((s) => { s.hidden = false; }));
+window.addEventListener('afterprint', () => showTab(current));
+
+// Настройки: порог инкассации и лимиты расходов (хранятся в этом браузере)
+window.kxGoSettings = () => {
+  showTab('analytics');
+  const c = document.getElementById('settings');
+  if (c) c.scrollIntoView({behavior: 'smooth', block: 'start'});
+};
+document.querySelectorAll('.kx [data-settings]').forEach((b) => b.addEventListener('click', () => window.kxGoSettings()));
+const form = document.getElementById('kx-settings');
+if (form) {
+  let st = {};
+  try { st = JSON.parse(localStorage.getItem('kx-settings') || '{}') || {}; } catch (e) {}
+  form.elements.cash_limit.value = st.cash_limit != null ? st.cash_limit : 50000;
+  form.querySelectorAll('input[data-cat]').forEach((i) => { const v = (st.budgets || {})[i.dataset.cat]; i.value = v != null ? v : ''; });
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const out = {cash_limit: Math.max(0, +form.elements.cash_limit.value || 0), budgets: {}};
+    form.querySelectorAll('input[data-cat]').forEach((i) => { if (+i.value > 0) out.budgets[i.dataset.cat] = +i.value; });
+    try { localStorage.setItem('kx-settings', JSON.stringify(out)); } catch (err) {}
+    if (window.kxRerender) window.kxRerender();
+    const m = form.querySelector('.saved');
+    if (m) { m.textContent = 'Сохранено'; setTimeout(() => { m.textContent = ''; }, 2500); }
+  });
+}
+
+// Поиск по операциям и печать
+document.querySelectorAll('.kx input[data-search]').forEach((i) => i.addEventListener('input', () => {
+  const tb = document.querySelector('.kx [data-draw="' + i.dataset.search + '"]');
+  if (tb && window.kxSearch) window.kxSearch(tb);
+}));
+document.querySelectorAll('.kx [data-print]').forEach((b) => b.addEventListener('click', () => window.print()));
+
+// Автообновление: если страница открыта, данные из таблицы перечитываются каждые 3 часа
+const LOADED = Date.now(), EVERY = 3 * 60 * 60 * 1000;
+const stale = () => Date.now() - LOADED >= EVERY;
+setInterval(() => { if (stale() && document.visibilityState === 'visible') location.reload(); }, 5 * 60 * 1000);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && stale()) location.reload(); });
+
+// Неделя: переключение
+const addDays = (iso, n) => { const d = new Date(iso + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+document.querySelectorAll('.kx [data-week]').forEach((b) => b.addEventListener('click', () => {
+  const w = dash.data('week');
+  if (b.dataset.week === 'last') { dash.setParams({week: null}); return; }
+  if (w.status !== 'ok' || !w.data.length) return;
+  dash.setParams({week: addDays(w.data[0].date, b.dataset.week === 'prev' ? -7 : 7)});
+}));
+}
+
+{
+const loc = d3.formatLocale({decimal: ',', thousands: ' ', grouping: [3], currency: ['', '']});
+const f0 = loc.format(',.0f');
+const f1 = loc.format(',.1f');
+const fmt = (v) => f0(Math.round(+v));
+const pct = (v) => Math.round(v * 100) + '%';
+const short = (v) => v >= 1e6 ? f1(v / 1e6) + ' млн' : v >= 1000 ? f0(v / 1000) + ' тыс' : fmt(v);
+const col = (i) => 'var(--kx-c' + i + ', ' + dash.colors[i] + ')';
+const MONTHS = ['Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь', 'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь'];
+const MON = ['янв', 'фев', 'мар', 'апр', 'май', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек'];
+const WD = ['вс', 'пн', 'вт', 'ср', 'чт', 'пт', 'сб'];
+const param = () => dash.params().day || 'last';
+const selected = (dates) => window.kxPick(dates, param());
+const failText = (d) => d.status === 'error' ? 'Не удалось загрузить данные.' : '—';
+const setNum = (el, id, field, f) => {
+  const d = dash.data(id);
+  el.classList.toggle('dash-skeleton', d.status === 'loading');
+  el.textContent = d.status === 'ok' && d.data[0] ? f(d.data[0][field]) : '—';
+};
+const delta = (el, field, prevField, goodUp, asPct) => {
+  const d = dash.data('kpi');
+  el.className = 's';
+  const r = d.status === 'ok' ? d.data[0] : null;
+  if (!r) { el.textContent = ''; return; }
+  if (r.prev_day == null || r[prevField] == null) { el.textContent = r.days > 1 ? 'За ' + r.days + ' дн.' : ''; return; }
+  const diff = Math.round(r[field] - r[prevField]);
+  const pv = r[prevField];
+  if (diff === 0) { el.textContent = 'Без изменений к ' + r.prev_day; return; }
+  const p = asPct && pv > 0 ? Math.round(Math.abs(diff) / pv * 100) : null;
+  el.textContent = (diff > 0 ? '↑ ' : '↓ ') + (p != null ? p + '%' : fmt(Math.abs(diff))) + ' к ' + r.prev_day;
+  el.title = (diff > 0 ? '+' : '−') + fmt(Math.abs(diff)) + ' сом';
+  el.classList.add((diff > 0) === goodUp ? 'up' : 'down');
+};
+// Ячейка таблицы: число, ноль показывается прочерком
+const td = (tr, v, kind) => {
+  const c = document.createElement('td');
+  if (kind === 'num') {
+    if (v == null || v === 0) { c.className = 'num zero'; c.textContent = '—'; } else { c.className = 'num'; c.textContent = fmt(v); }
+  } else { if (kind) c.className = kind === 'txtnum' ? 'num' : kind; c.textContent = v == null ? '' : v; }
+  tr.append(c);
+  return c;
+};
+const rowsOf = (tb, id) => {
+  const d = dash.data(id);
+  tb.replaceChildren();
+  return d.status === 'ok' ? d.data : null;
+};
+
+// Иконки и цвета
+const ICON = {
+  cart: '<circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/><path d="M2 3h3l2.6 12.4a2 2 0 0 0 2 1.6h8.2a2 2 0 0 0 2-1.5L21 8H6"/>',
+  user: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-7 8-7s8 3 8 7"/>',
+  drop: '<path d="M12 3s7 7.5 7 12a7 7 0 0 1-14 0c0-4.5 7-12 7-12z"/>',
+  car: '<path d="M5 16V12l2-5h10l2 5v4z"/><path d="M5 12h14"/><circle cx="8" cy="16.5" r="1.8"/><circle cx="16" cy="16.5" r="1.8"/>',
+  box: '<path d="M21 8l-9-5-9 5 9 5 9-5z"/><path d="M3 8v8l9 5 9-5V8"/><path d="M12 13v8"/>',
+  undo: '<path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 3v6h6"/>',
+  coins: '<circle cx="9" cy="9" r="6"/><path d="M15.5 9.3a6 6 0 1 1-6.2 6.2"/>',
+  alert: '<path d="M12 3.5l9.5 16.5h-19z"/><path d="M12 10v4.5M12 17.5h.01"/>'
+};
+const svgIcon = (name) => {
+  const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('class', 'i'); s.setAttribute('aria-hidden', 'true');
+  s.innerHTML = ICON[name] || ICON.box;
+  return s;
+};
+const BANK = {'Наличные': ['var(--blue)', 'Н'], 'Оптима': ['var(--green)', 'О'], 'KICB': ['var(--sky)', 'K'], 'ККБ': ['var(--rose)', 'К'],
+  'Dingo': ['var(--amber)', 'D'], 'Директор QR': ['var(--violet)', 'Д'], 'Не указан': ['var(--grey)', '?']};
+const bankColor = (b) => (BANK[b] || BANK['Не указан'])[0];
+const CAT = {'Закуп': ['cart', 'var(--orange)'], 'Авансы и выдачи': ['user', 'var(--violet)'], 'Вода': ['drop', 'var(--sky)'], 'Трансфер': ['car', 'var(--blue)'],
+  'Хозрасходы': ['box', 'var(--green)'], 'Возврат гостю': ['undo', 'var(--red)'], 'Сдача гостю': ['coins', 'var(--grey)'], 'Размен валюты': ['coins', 'var(--grey)']};
+const AVC = ['var(--blue)', 'var(--violet)', 'var(--green)', 'var(--orange)', 'var(--sky)', 'var(--rose)'];
+const chip = (label, color, letter) => {
+  const s = document.createElement('span'); s.className = 'who';
+  const a = document.createElement('span'); a.className = 'av'; a.style.background = color; a.textContent = letter;
+  s.append(a, document.createTextNode(label));
+  return s;
+};
+const person = (name) => {
+  if (!name) return document.createTextNode('—');
+  let h = 0; for (const ch of name) h = (h * 31 + ch.charCodeAt(0)) % 997;
+  return chip(name, AVC[h % AVC.length], name.slice(0, 1).toUpperCase());
+};
+const tdNode = (tr, node, cls) => { const c = document.createElement('td'); if (cls) c.className = cls; c.append(node); tr.append(c); return c; };
+// Блоки, которые перерисовываются при смене вкладки, ширины окна или настроек
+const rer = {};
+const live = (name, fn) => dash.draw(name, (el) => { rer[name] = () => fn(el); fn(el); });
+window.kxRerender = () => Object.values(rer).forEach((f) => f());
+let rsz = null;
+window.addEventListener('resize', () => { clearTimeout(rsz); rsz = setTimeout(window.kxRerender, 200); });
+
+dash.onData(() => {
+  [0, 1, 2].forEach((i) => document.querySelectorAll('.kx .sw' + i).forEach((e) => { e.style.background = col(i); }));
+});
+
+// Выбор периода
+dash.draw('day-pick', (sel) => {
+  const d = dash.data('daily');
+  const rows = d.status === 'ok' ? d.data : [];
+  const months = [...new Set(rows.map((r) => r.month))].reverse();
+  const last = rows[rows.length - 1];
+  const gm = document.createElement('optgroup'); gm.label = 'Месяц';
+  months.forEach((m) => gm.append(new Option(MONTHS[+m.slice(5, 7) - 1] + ' ' + m.slice(0, 4), m)));
+  const gd = document.createElement('optgroup'); gd.label = 'День';
+  rows.slice().reverse().forEach((r) => gd.append(new Option(r.day + '.' + r.date.slice(0, 4) + ', ' + WD[new Date(r.date + 'T00:00:00Z').getUTCDay()], r.date)));
+  sel.replaceChildren(new Option(last ? 'Последний день (' + last.day + ')' : 'Последний день', 'last'), new Option('Весь период', 'all'), gm, gd);
+  const p = param();
+  sel.value = [...sel.options].some((o) => o.value === p) ? p : 'last';
+  sel.onchange = () => dash.setParams({day: sel.value});
+});
+
+dash.draw('period', (el) => {
+  const d = dash.data('kpi');
+  const r = d.status === 'ok' ? d.data[0] : null;
+  el.textContent = r ? r.period : '—';
+});
+[['lede-income', 'income'], ['lede-cash', 'cash'], ['lede-card', 'card'], ['lede-exp', 'expense'], ['lede-close', 'close'],
+ ['k-income', 'income'], ['k-cash', 'cash'], ['k-card', 'card'], ['k-exp', 'expense'], ['k-close', 'close'], ['dirqr', 'dirqr'], ['usd-in', 'usd_in']]
+  .forEach(([n, f]) => dash.draw(n, (el) => setNum(el, 'kpi', f, fmt)));
+dash.draw('k-usd', (el) => setNum(el, 'kpi', 'usd_close', fmt));
+dash.draw('dirqr-share', (el) => setNum(el, 'kpi', 'dirqr_share', pct));
+dash.draw('k-income-d', (el) => delta(el, 'income', 'prev_income', true, true));
+dash.draw('k-cash-d', (el) => delta(el, 'cash', 'prev_cash', true, true));
+dash.draw('k-card-d', (el) => delta(el, 'card', 'prev_card', true, true));
+dash.draw('k-exp-d', (el) => delta(el, 'expense', 'prev_expense', false, true));
+dash.draw('k-close-d', (el) => delta(el, 'close', 'prev_close', true));
+dash.draw('k-usd-d', (el) => delta(el, 'usd_close', 'prev_usd', true));
+
+// Столбчатый график: наличные + карта против расходов
+const barChart = (el, rows, onClick) => {
+  el.replaceChildren();
+  if (!rows.length) { el.textContent = 'Нет данных за этот период.'; return; }
+  const W = el.clientWidth || 600, H = 320, m = {t: 22, r: 8, b: 26, l: 56};
+  const narrow = W < 520;
+  const x = d3.scaleBand().domain(rows.map((r) => r.key)).range([m.l, W - m.r]).padding(0.28);
+  const x1 = d3.scaleBand().domain(['in', 'out']).range([0, x.bandwidth()]).padding(0.08);
+  const max = d3.max(rows, (r) => Math.max(r.income, r.expense)) || 1;
+  const y = d3.scaleLinear().domain([0, max]).nice(narrow ? 4 : 5).range([H - m.b, m.t]);
+  const svg = d3.select(el).append('svg').attr('height', H).attr('role', 'img').attr('aria-label', 'Поступления наличными и картой и расходы из кассы');
+  const ticks = y.ticks(narrow ? 4 : 5);
+  svg.append('g').selectAll('line').data(ticks).join('line').attr('x1', m.l).attr('x2', W - m.r).attr('y1', (t) => y(t)).attr('y2', (t) => y(t)).style('stroke', 'var(--line)').style('stroke-dasharray', (t) => t ? '3 4' : null);
+  svg.append('g').selectAll('text').data(ticks).join('text').attr('x', m.l - 6).attr('y', (t) => y(t) + 4).attr('text-anchor', 'end').text((t) => t ? short(t) : '0');
+  const every = Math.max(1, Math.ceil(44 / x.step()));
+  svg.append('g').selectAll('text').data(rows).join('text').attr('x', (r) => x(r.key) + x.bandwidth() / 2).attr('y', H - 8).attr('text-anchor', 'middle')
+    .style('font-weight', (r) => r.one ? '600' : null).text((r, i) => (i % every === 0 || r.one) ? r.label : '');
+  const tip = d3.select(el).append('div').attr('class', 'tip').style('display', 'none');
+  const g = svg.append('g').selectAll('g').data(rows).join('g').attr('transform', (r) => 'translate(' + x(r.key) + ',0)')
+    .style('cursor', 'pointer').style('opacity', (r) => r.on ? 1 : 0.4);
+  const bw = x1.bandwidth(), rad = Math.min(6, bw / 2);
+  g.append('rect').attr('class', 'hit').attr('x', -x.step() * 0.12).attr('width', x.bandwidth() + x.step() * 0.24).attr('y', m.t).attr('height', H - m.b - m.t).attr('rx', 10).style('fill', 'transparent');
+  g.append('rect').attr('x', x1('in')).attr('width', bw).attr('y', (r) => y(r.income)).attr('height', (r) => y(0) - y(r.income)).attr('rx', rad).style('fill', col(1));
+  g.append('rect').attr('x', x1('in')).attr('width', bw).attr('y', (r) => y(r.cash)).attr('height', (r) => y(0) - y(r.cash)).attr('rx', (r) => r.card ? 0 : rad).style('fill', col(0));
+  g.append('rect').attr('x', x1('out')).attr('width', bw).attr('y', (r) => y(r.expense)).attr('height', (r) => y(0) - y(r.expense)).attr('rx', rad).style('fill', col(2));
+  g.on('mouseenter', function () { d3.select(this).select('rect.hit').style('fill', 'var(--soft)'); })
+   .on('mouseout', function (e) { if (!this.contains(e.relatedTarget)) d3.select(this).select('rect.hit').style('fill', 'transparent'); });
+  if (x1.bandwidth() >= 30) {
+    g.append('text').attr('class', 'val').attr('x', x1('in') + x1.bandwidth() / 2).attr('y', (r) => y(r.income) - 5).attr('text-anchor', 'middle').text((r) => r.income ? short(r.income) : '');
+  }
+  g.on('click', (e, r) => onClick(r))
+   .on('mousemove', (e, r) => {
+     const [px, py] = d3.pointer(e, el);
+     tip.style('display', null).html('');
+     tip.append('div').style('font-weight', '600').text(r.title);
+     if (r.empty) { tip.append('div').text('Нет данных'); } else {
+       tip.append('div').text('Наличные: ' + fmt(r.cash));
+       tip.append('div').text('Карта и QR: ' + fmt(r.card));
+       tip.append('div').text('Расходы: ' + fmt(r.expense));
+       if (r.close != null) tip.append('div').text('В кассе на конец: ' + fmt(r.close));
+     }
+     const tw = tip.node().offsetWidth;
+     tip.style('left', Math.min(Math.max(px + 12, 0), W - tw) + 'px').style('top', Math.max(py - 90, 0) + 'px');
+   })
+   .on('mouseleave', () => tip.style('display', 'none'));
+};
+
+const chartRows = () => {
+  const d = dash.data('daily');
+  if (d.status !== 'ok') return null;
+  const all = d.data, p = param();
+  const months = [...new Set(all.map((r) => r.month))];
+  if (p === 'all' && months.length > 1) {
+    return {monthly: true, rows: months.map((m) => {
+      const rs = all.filter((r) => r.month === m);
+      const s = (k) => rs.reduce((a, r) => a + r[k], 0);
+      return {key: m, label: MON[+m.slice(5, 7) - 1] + ' ' + m.slice(2, 4), title: MONTHS[+m.slice(5, 7) - 1] + ' ' + m.slice(0, 4),
+        cash: s('cash'), card: s('card'), income: s('income'), expense: s('expense'), close: rs[rs.length - 1].close, on: true, one: false};
+    })};
+  }
+  const sel = selected(all.map((r) => r.date));
+  const focus = p === 'all' || !sel.length ? null : sel[0].slice(0, 7);
+  return {monthly: false, rows: all.filter((r) => !focus || r.month === focus).map((r) => ({
+    key: r.date, label: r.day, title: r.day + '.' + r.date.slice(0, 4),
+    cash: r.cash, card: r.card, income: r.income, expense: r.expense, close: r.close,
+    on: sel.includes(r.date), one: sel.length === 1 && sel[0] === r.date}))};
+};
+
+dash.draw('chart-unit', (el) => {
+  const c = chartRows();
+  el.textContent = c ? (c.monthly ? 'по месяцам' : 'по дням') : '—';
+});
+
+live('daily', (el) => {
+  const d = dash.data('daily');
+  if (d.status !== 'ok') { el.textContent = failText(d); return; }
+  barChart(el, chartRows().rows, (r) => dash.setParams({day: r.key}));
+});
+
+// Кольцо: откуда пришли деньги
+dash.draw('channels', (el) => {
+  const d = dash.data('channels');
+  if (d.status !== 'ok') { el.textContent = failText(d); return; }
+  el.replaceChildren();
+  const rows = d.data;
+  if (!rows.length) { const p = document.createElement('p'); p.className = 'empty-msg'; p.textContent = 'Нет поступлений за этот период.'; el.append(p); return; }
+  const total = d3.sum(rows, (r) => r.amount);
+  const svg = d3.select(el).append('svg').attr('viewBox', '0 0 200 200').attr('role', 'img').attr('aria-label', 'Доли поступлений по источникам');
+  const g = svg.append('g').attr('transform', 'translate(100,100)');
+  const pie = d3.pie().value((r) => r.amount).sort(null).padAngle(0.025);
+  const arc = d3.arc().innerRadius(70).outerRadius(98).cornerRadius(4);
+  g.selectAll('path').data(pie(rows)).join('path').attr('d', arc).style('fill', (p) => bankColor(p.data.channel));
+  g.append('text').attr('class', 'dv').attr('text-anchor', 'middle').attr('y', 4).text(short(total));
+  g.append('text').attr('class', 'dl').attr('text-anchor', 'middle').attr('y', 26).text('сом всего');
+  const ul = document.createElement('ul'); ul.className = 'lg';
+  rows.forEach((r, i) => {
+    const li = document.createElement('li');
+    const dot = document.createElement('i'); dot.style.background = bankColor(r.channel);
+    const nm = document.createElement('span'); nm.textContent = r.channel === 'Не указан' ? 'Банк не указан' : r.channel;
+    const n = document.createElement('span'); n.className = 'n'; n.textContent = fmt(r.amount);
+    n.dataset.source = 'channels'; n.dataset.field = 'amount'; n.dataset.row = String(i);
+    const p = document.createElement('span'); p.className = 'p'; p.textContent = pct(r.share);
+    li.append(dot, nm, n, p); ul.append(li);
+  });
+  el.append(ul);
+});
+
+// Полоски с иконками: на что ушли наличные
+dash.draw('expcat', (el) => {
+  const d = dash.data('expcat');
+  if (d.status !== 'ok') { el.textContent = failText(d); return; }
+  el.replaceChildren();
+  if (!d.data.length) { const p = document.createElement('p'); p.className = 'empty-msg'; p.textContent = 'За этот период расходов не было.'; el.append(p); return; }
+  const tot = d3.sum(d.data.filter((r) => r.counted), (r) => r.amount);
+  const max = d3.max(d.data, (r) => r.amount) || 1;
+  d.data.forEach((r, i) => {
+    const [ic, c0] = CAT[r.category] || CAT['Хозрасходы'];
+    const c = r.counted ? c0 : 'var(--grey)';
+    const row = document.createElement('div'); row.className = 'pr' + (r.counted ? '' : ' off');
+    const tile = document.createElement('span'); tile.className = 'tile'; tile.style.color = c;
+    tile.style.background = 'color-mix(in srgb, ' + c + ' 14%, transparent)'; tile.append(svgIcon(ic));
+    const body = document.createElement('div');
+    const nm = document.createElement('div'); nm.className = 'nm'; nm.textContent = r.category;
+    const tr = document.createElement('div'); tr.className = 'track';
+    const f = document.createElement('div'); f.className = 'fill'; f.style.width = Math.max(2, r.amount / max * 100) + '%'; f.style.background = c; tr.append(f);
+    body.append(nm, tr);
+    const amt = document.createElement('div'); amt.className = 'amt';
+    const v = document.createElement('span'); v.textContent = fmt(r.amount);
+    v.dataset.source = 'expcat'; v.dataset.field = 'amount'; v.dataset.row = String(i);
+    const sm = document.createElement('small'); sm.textContent = r.counted ? pct(tot ? r.amount / tot : 0) + ' расходов' : 'не расход';
+    amt.append(v, sm);
+    row.append(tile, body, amt); el.append(row);
+  });
+});
+
+// Карточка «Сейчас в кассе»
+dash.draw('side-now', (el) => {
+  const d = dash.data('daily');
+  el.replaceChildren();
+  if (d.status !== 'ok' || !d.data.length) { el.textContent = '—'; return; }
+  const i = d.data.length - 1, r = d.data[i];
+  const pv = document.createElement('div'); pv.className = 'pv';
+  const v = document.createElement('span'); v.textContent = fmt(r.close);
+  v.dataset.source = 'daily'; v.dataset.field = 'close'; v.dataset.row = String(i);
+  pv.append(v, document.createTextNode(' сом'));
+  const ps = document.createElement('div'); ps.className = 'ps';
+  const u = document.createElement('span'); u.textContent = fmt(r.usd_close);
+  u.dataset.source = 'daily'; u.dataset.field = 'usd_close'; u.dataset.row = String(i);
+  ps.append(document.createTextNode('и '), u, document.createTextNode(' USD, на конец ' + r.day));
+  el.append(pv, ps);
+});
+
+const shiftsInPeriod = () => {
+  const d = dash.data('shifts');
+  if (d.status !== 'ok') return null;
+  const sel = selected([...new Set(d.data.map((s) => s.date))].sort());
+  return d.data.filter((s) => sel.includes(s.date));
+};
+
+dash.draw('issues', (el) => {
+  const d = dash.data('shifts');
+  if (d.status !== 'ok') { el.textContent = failText(d); return; }
+  el.replaceChildren();
+  const bad = shiftsInPeriod().filter((s) => s.notes);
+  if (!bad.length) { const li = document.createElement('li'); li.className = 'ok'; li.textContent = 'За этот период все смены сходятся.'; el.append(li); return; }
+  bad.forEach((s) => {
+    const li = document.createElement('li');
+    const k = document.createElement('span'); k.className = 'k'; k.textContent = s.key;
+    const t = document.createElement('span'); t.textContent = s.notes + (s.handed_by ? ' (смену сдал(а): ' + s.handed_by + ')' : '');
+    li.append(k, t); el.append(li);
+  });
+});
+
+dash.draw('shift-rows', (tb) => {
+  tb.replaceChildren();
+  const list = shiftsInPeriod();
+  if (!list) return;
+  list.forEach((s) => {
+    const tr = document.createElement('tr'); tr.dataset.key = s.key;
+    if (s.notes) tr.className = 'bad';
+    td(tr, s.key, 'lbl'); tdNode(tr, person(s.handed_by));
+    [s.start_kgs, s.cash_in, s.cash_out, s.calc_kgs].forEach((v) => td(tr, fmt(v), 'txtnum'));
+    td(tr, s.rec_kgs == null ? 'не записан' : fmt(s.rec_kgs), 'txtnum');
+    td(tr, s.diff_kgs == null ? '' : (s.diff_kgs > 0 ? '+' : s.diff_kgs < 0 ? '−' : '') + fmt(Math.abs(s.diff_kgs)), 'txtnum');
+    td(tr, fmt(s.card), 'txtnum');
+    tdNode(tr, s.taken_by ? person(s.taken_by) : document.createTextNode('не принята'));
+    const pill = document.createElement('span'); pill.className = 'pill ' + (s.notes ? 'warn' : 'ok'); pill.textContent = s.status;
+    tdNode(tr, pill);
+    tb.append(tr);
+  });
+});
+
+const norm = (t) => String(t).toLowerCase().replace(/[\s\u00a0\u202f]/g, '');
+const applySearch = (tb) => {
+  const inp = document.querySelector('.kx input[data-search="' + tb.dataset.draw + '"]');
+  const q = inp ? norm(inp.value) : '';
+  let shown = 0, all = 0;
+  tb.querySelectorAll('tr').forEach((tr) => { all++; const ok = !q || norm(tr.textContent).includes(q); tr.hidden = !ok; if (ok) shown++; });
+  const cnt = inp ? inp.parentElement.querySelector('.cnt') : null;
+  if (cnt) cnt.textContent = q ? 'найдено ' + shown + ' из ' + all : '';
+};
+window.kxSearch = applySearch;
+
+const opsInPeriod = (filter) => {
+  const d = dash.data('ops');
+  if (d.status !== 'ok') return null;
+  const sel = selected([...new Set(d.data.map((r) => r.date))].sort());
+  return d.data.filter((r) => sel.includes(r.date) && filter(r));
+};
+const opRow = (tb, r, cols, cls) => {
+  const tr = document.createElement('tr'); tr.dataset.key = String(r.n);
+  if (cls) tr.className = cls;
+  cols.forEach(([v, kind]) => {
+    const c = td(tr, kind === 'amt' ? fmt(v) : v, kind === 'amt' ? 'txtnum' : null);
+    if (kind === 'kind' && r.kind === 'Расход') c.className = 'down';
+  });
+  tb.append(tr);
+};
+
+dash.draw('op-rows', (tb) => {
+  tb.replaceChildren();
+  const list = opsInPeriod(() => true);
+  if (!list) return;
+  list.forEach((r) => opRow(tb, r, [[r.day], [r.shift], [r.item], [r.kind, 'kind'], [r.category], [r.channel], [r.amount, 'amt'], [r.currency], [r.note]]));
+  applySearch(tb);
+});
+
+// Вкладка «Откуда деньги»
+dash.draw('src-rows', (tb) => {
+  const rows = rowsOf(tb, 'sources');
+  if (!rows) return;
+  const max = d3.max(rows.filter((r) => r.source !== 'Итого'), (r) => r.share) || 1;
+  rows.forEach((r) => {
+    const tr = document.createElement('tr'); tr.dataset.key = r.source;
+    const isTotal = r.source === 'Итого', isCash = r.source === 'Наличные';
+    if (isTotal) tr.className = 'total';
+    const lbl = isCash ? 'Наличные в кассу' : r.source === 'Не указан' ? 'Банк не указан' : r.source;
+    if (isTotal) td(tr, lbl, 'lbl'); else tdNode(tr, chip(lbl, bankColor(r.source), BANK[r.source] ? BANK[r.source][1] : '?'), 'lbl');
+    if (isCash) { td(tr, null, 'num'); td(tr, null, 'num'); td(tr, null, 'num'); } else { td(tr, r.qr, 'num'); td(tr, r.card, 'num'); td(tr, r.nopay, 'num'); }
+    td(tr, r.total, 'num');
+    const c = td(tr, '');
+    if (!isTotal) {
+      const b = document.createElement('span'); b.className = 'sharebar'; b.style.width = Math.max(2, r.share / max * 60) + 'px';
+      b.style.background = bankColor(r.source);
+      c.append(b);
+    }
+    c.append(document.createTextNode(pct(r.share)));
+    td(tr, String(r.count), 'txtnum');
+    tb.append(tr);
+  });
+});
+
+dash.draw('type-rows', (tb) => {
+  const rows = rowsOf(tb, 'inctype');
+  if (!rows) return;
+  rows.forEach((r) => {
+    const tr = document.createElement('tr'); tr.dataset.key = r.category;
+    td(tr, r.category, 'lbl'); td(tr, r.cash, 'num'); td(tr, r.card, 'num'); td(tr, r.total, 'num'); td(tr, pct(r.share), 'txtnum');
+    tb.append(tr);
+  });
+});
+
+dash.draw('incdaily-rows', (tb) => {
+  const rows = rowsOf(tb, 'incdaily');
+  if (!rows) return;
+  rows.forEach((r) => {
+    const tr = document.createElement('tr'); tr.dataset.key = r.day;
+    if (r.day === 'Итого') tr.className = 'total';
+    td(tr, r.day === 'Итого' ? 'Итого' : r.day + ', ' + r.wd, 'lbl');
+    ['cash', 'optima', 'kicb', 'kkb', 'dingo', 'dirqr', 'unknown', 'total', 'usd'].forEach((k) => td(tr, r[k], 'num'));
+    tb.append(tr);
+  });
+});
+
+dash.draw('nobank-rows', (tb) => {
+  tb.replaceChildren();
+  const list = opsInPeriod((r) => r.kind === 'Приход' && r.method === 'Карта/QR' && r.channel === 'Не указан');
+  if (!list) return;
+  if (!list.length) { const tr = document.createElement('tr'); td(tr, 'За этот период у всех безналичных платежей указан банк.', 'ok').colSpan = 6; tb.append(tr); return; }
+  list.forEach((r) => opRow(tb, r, [[r.day], [r.shift], [r.item], [r.category], [r.amount, 'amt'], [r.note]]));
+});
+
+// Вкладка «Расходы»
+dash.draw('expdaily-rows', (tb) => {
+  const rows = rowsOf(tb, 'expdaily');
+  if (!rows) return;
+  rows.forEach((r) => {
+    const tr = document.createElement('tr'); tr.dataset.key = r.day;
+    if (r.day === 'Итого') tr.className = 'total';
+    td(tr, r.day === 'Итого' ? 'Итого' : r.day + ', ' + r.wd, 'lbl');
+    ['zakup', 'avans', 'voda', 'transfer', 'hoz', 'refund', 'total'].forEach((k) => td(tr, r[k], 'num'));
+    td(tr, r.excluded, 'num').classList.add('zero');
+    tb.append(tr);
+  });
+});
+
+dash.draw('explist-rows', (tb) => {
+  tb.replaceChildren();
+  const list = opsInPeriod((r) => r.kind === 'Расход');
+  if (!list) return;
+  if (!list.length) { const tr = document.createElement('tr'); td(tr, 'За этот период расходов не было.', 'ok').colSpan = 7; tb.append(tr); return; }
+  list.forEach((r) => opRow(tb, r, [[r.day + ', ' + WD[new Date(r.date + 'T00:00:00Z').getUTCDay()]], [r.shift], [r.item], [r.category], [r.amount, 'amt'], [r.currency], [r.note]],
+    ['Размен валюты', 'Сдача гостю'].includes(r.category) ? 'aside' : null));
+  applySearch(tb);
+});
+
+// Вкладка «Неделя»
+dash.draw('week-label', (el) => {
+  const w = dash.data('week'), d = dash.data('daily');
+  const ok = w.status === 'ok' && w.data.length && d.status === 'ok';
+  el.textContent = ok ? w.data[0].day + ' – ' + w.data[6].day + '.' + w.data[6].date.slice(0, 4) : '—';
+  const dates = d.status === 'ok' ? d.data.map((r) => r.date) : [];
+  const first = ok ? w.data[0].date : null, lastD = ok ? w.data[6].date : null;
+  document.querySelectorAll('.kx [data-week="prev"]').forEach((b) => { b.disabled = !ok || !dates.some((x) => x < first); });
+  document.querySelectorAll('.kx [data-week="next"]').forEach((b) => { b.disabled = !ok || !dates.some((x) => x > lastD); });
+  document.querySelectorAll('.kx [data-week="last"]').forEach((b) => { b.disabled = !ok || !dates.length || dates[dates.length - 1] <= lastD; });
+});
+
+dash.draw('wh', (el) => {
+  const w = dash.data('week');
+  const i = +el.dataset.i;
+  const r = w.status === 'ok' ? w.data[i] : null;
+  el.textContent = r ? r.wd + '\n' + r.day : '—';
+  if (el.parentElement) el.parentElement.classList.toggle('off', !!r && !r.has);
+});
+
+// Полоса дней недели
+dash.draw('weekstrip', (el) => {
+  const w = dash.data('week');
+  if (w.status !== 'ok') { el.textContent = failText(w); return; }
+  el.replaceChildren();
+  const last = w.data.slice().reverse().find((r) => r.has);
+  const max = d3.max(w.data, (r) => r.income) || 1;
+  w.data.forEach((r, i) => {
+    const b = document.createElement('button'); b.type = 'button';
+    b.className = 'day' + (last && r.date === last.date ? ' on' : '');
+    b.disabled = !r.has;
+    const wd = document.createElement('span'); wd.className = 'wd'; wd.textContent = r.wd;
+    const dt = document.createElement('span'); dt.className = 'dt'; dt.textContent = r.day;
+    const inn = document.createElement('span'); inn.className = 'in';
+    const out = document.createElement('span'); out.className = 'out';
+    const bar = document.createElement('span'); bar.className = 'bar';
+    if (r.has) {
+      const v = document.createElement('span'); v.textContent = fmt(r.income);
+      v.dataset.source = 'week'; v.dataset.field = 'income'; v.dataset.row = String(i);
+      inn.append(v);
+      out.textContent = r.expense ? 'расход ' + fmt(r.expense) : 'без расходов';
+      const f = document.createElement('span'); f.style.width = Math.max(2, r.income / max * 100) + '%'; bar.append(f);
+      b.setAttribute('aria-label', r.wd + ' ' + r.day + ': поступило ' + fmt(r.income) + ' сом');
+      b.onclick = () => { dash.setParams({day: r.date}); window.kxShowTab('overview'); };
+    } else {
+      inn.textContent = 'нет данных';
+    }
+    b.append(wd, dt, inn, out, bar);
+    el.append(b);
+  });
+});
+
+const weekNum = (el, id, key, keyVal) => {
+  const d = dash.data(id);
+  el.classList.toggle('dash-skeleton', d.status === 'loading');
+  const r = d.status === 'ok' ? d.data.find((x) => x[key] === keyVal) : null;
+  el.textContent = r && r.total != null ? fmt(r.total) : '—';
+};
+dash.draw('wk-in', (el) => weekNum(el, 'weekin', 'source', 'Итого поступлений'));
+dash.draw('wk-out', (el) => weekNum(el, 'weekout', 'category', 'Итого расходов'));
+dash.draw('wk-close', (el) => weekNum(el, 'weekout', 'category', 'Наличные в кассе на конец дня'));
+
+live('weekchart', (el) => {
+  const w = dash.data('week');
+  if (w.status !== 'ok') { el.textContent = failText(w); return; }
+  barChart(el, w.data.map((r) => ({key: r.date, label: r.wd + ' ' + r.day, title: r.wd + ', ' + r.day + '.' + r.date.slice(0, 4),
+    cash: r.cash, card: r.card, income: r.income, expense: r.expense, close: r.close, on: r.has, one: false, empty: !r.has})),
+    (r) => { if (r.empty) return; dash.setParams({day: r.key}); window.kxShowTab('overview'); });
+});
+
+const weekRows = (tb, id, key, totalName, asideNames) => {
+  const rows = rowsOf(tb, id);
+  if (!rows) return;
+  rows.forEach((r) => {
+    const tr = document.createElement('tr'); tr.dataset.key = r[key];
+    if (r[key] === totalName) tr.className = 'total';
+    else if (asideNames.includes(r[key])) tr.className = 'aside';
+    const lbl = r[key] === 'Не указан' ? 'Банк не указан' : r[key] === 'Наличные' ? 'Наличные в кассу' : r[key];
+    if (BANK[r[key]]) tdNode(tr, chip(lbl, bankColor(r[key]), BANK[r[key]][1]), 'lbl'); else td(tr, lbl, 'lbl');
+    [0, 1, 2, 3, 4, 5, 6].forEach((i) => td(tr, r['d' + i], 'num'));
+    td(tr, r.total, 'num');
+    tb.append(tr);
+  });
+};
+dash.draw('weekin-rows', (tb) => weekRows(tb, 'weekin', 'source', 'Итого поступлений', ['Доллары, USD (не в итоге)']));
+dash.draw('weekout-rows', (tb) => weekRows(tb, 'weekout', 'category', 'Итого расходов', ['Размен и сдача (не в итоге)', 'Наличные в кассе на конец дня']));
+// Неделя против прошлой
+dash.draw('wk-cmp', (el) => {
+  const d = dash.data('weektot');
+  const r = d.status === 'ok' ? d.data[0] : null;
+  el.replaceChildren();
+  if (!r || !r.days || !r.prev_days || !r.prev_income) return;
+  const p = Math.round((r.income - r.prev_income) / r.prev_income * 100);
+  if (p === 0) { el.textContent = ' Поступления такие же, как в те же дни неделей раньше.'; return; }
+  const b = document.createElement('b'); b.textContent = Math.abs(p) + '%';
+  b.style.color = p > 0 ? 'var(--green)' : 'var(--red)';
+  el.append(document.createTextNode(' Это на '), b, document.createTextNode((p > 0 ? ' больше' : ' меньше') + ', чем в те же дни неделей раньше.'));
+});
+
+// Настройки, которые меняются без перезагрузки
+const settings = () => {
+  let st = {};
+  try { st = JSON.parse(localStorage.getItem('kx-settings') || '{}') || {}; } catch (e) {}
+  return {cash_limit: st.cash_limit != null ? +st.cash_limit : 50000, budgets: st.budgets || {}};
+};
+const linkBtn = (text) => {
+  const b = document.createElement('button'); b.type = 'button'; b.className = 'link'; b.textContent = text;
+  b.onclick = () => window.kxGoSettings();
+  return b;
+};
+
+// Пора инкассировать
+live('incasso', (el) => {
+  const d = dash.data('daily');
+  const lim = settings().cash_limit;
+  el.replaceChildren();
+  const r = d.status === 'ok' && d.data.length ? d.data[d.data.length - 1] : null;
+  if (!r || !lim || r.close <= lim) { el.hidden = true; return; }
+  el.hidden = false;
+  const ic = document.createElement('span'); ic.className = 'ic'; ic.append(svgIcon('alert'));
+  const p = document.createElement('p');
+  const v = document.createElement('b'); v.textContent = fmt(r.close) + ' сом';
+  v.dataset.source = 'daily'; v.dataset.field = 'close'; v.dataset.row = String(d.data.length - 1);
+  const t = document.createElement('strong'); t.textContent = 'Пора сдать наличные. ';
+  p.append(t, document.createTextNode('В кассе '), v, document.createTextNode(' на конец ' + r.day + ', это больше порога ' + fmt(lim) + ' сом.'));
+  el.append(ic, p, linkBtn('Изменить порог'));
+});
+
+// Лимиты расходов на месяц
+live('budget', (el) => {
+  const d = dash.data('expmonth');
+  if (d.status !== 'ok') { el.textContent = failText(d); return; }
+  el.replaceChildren();
+  const b = settings().budgets;
+  d.data.forEach((r, i) => {
+    const lim = +b[r.category] || 0;
+    if (!lim && !r.spent) return;
+    const [ic, c0] = CAT[r.category] || CAT['Хозрасходы'];
+    const ratio = lim ? r.spent / lim : 0, fr = lim ? r.forecast / lim : 0;
+    const c = !lim ? 'var(--grey)' : ratio > 1 ? 'var(--red)' : (ratio > 0.8 || fr > 1) ? 'var(--orange)' : 'var(--green)';
+    const row = document.createElement('div'); row.className = 'pr';
+    const tile = document.createElement('span'); tile.className = 'tile'; tile.style.color = c0;
+    tile.style.background = 'color-mix(in srgb, ' + c0 + ' 14%, transparent)'; tile.append(svgIcon(ic));
+    const body = document.createElement('div');
+    const nm = document.createElement('div'); nm.className = 'nm'; nm.textContent = r.category;
+    const tr = document.createElement('div'); tr.className = 'track';
+    const f = document.createElement('div'); f.className = 'fill'; f.style.background = c;
+    f.style.width = lim ? Math.max(2, Math.min(100, ratio * 100)) + '%' : '0';
+    tr.append(f); body.append(nm, tr);
+    const amt = document.createElement('div'); amt.className = 'amt';
+    const v = document.createElement('span'); v.textContent = fmt(r.spent);
+    v.dataset.source = 'expmonth'; v.dataset.field = 'spent'; v.dataset.row = String(i);
+    amt.append(v);
+    if (lim) amt.append(document.createTextNode(' из ' + fmt(lim)));
+    const sm = document.createElement('small');
+    if (!lim) sm.textContent = 'лимит не задан';
+    else if (ratio > 1) { sm.textContent = 'превышен на ' + fmt(r.spent - lim); sm.style.color = 'var(--red)'; }
+    else if (fr > 1) { sm.textContent = pct(ratio) + ' · к концу месяца ~' + short(r.forecast); sm.style.color = 'var(--orange)'; }
+    else sm.textContent = pct(ratio) + ' лимита';
+    amt.append(sm);
+    row.append(tile, body, amt); el.append(row);
+  });
+  if (!el.children.length) { const p = document.createElement('p'); p.className = 'empty-msg'; p.textContent = 'В этом месяце расходов пока нет.'; el.append(p); }
+});
+
+// Прогноз на месяц
+dash.draw('fc-month', (el) => {
+  const d = dash.data('forecast');
+  el.textContent = d.status === 'ok' && d.data[0] ? d.data[0].name : '—';
+});
+dash.draw('fc-sub', (el) => {
+  const d = dash.data('forecast');
+  const r = d.status === 'ok' ? d.data[0] : null;
+  if (!r) { el.textContent = d.status === 'ok' ? 'Нет данных за этот месяц.' : failText(d); return; }
+  el.textContent = r.done ? 'Месяц закончился: показаны фактические итоги.'
+    : 'Средний день из ' + r.days + ' дн. с данными × ' + r.left + ' дн. до конца месяца.' + (r.days < 7 ? ' Данных пока мало, прогноз приблизительный.' : '');
+});
+[['fc-avg', 'avg_income'], ['fc-inc', 'f_income'], ['fc-exp', 'f_expense']].forEach(([n, fld]) => dash.draw(n, (el) => setNum(el, 'forecast', fld, fmt)));
+
+live('fcchart', (el) => {
+  const f = dash.data('forecast'), d = dash.data('daily');
+  if (f.status !== 'ok' || d.status !== 'ok') { el.textContent = failText(f.status !== 'ok' ? f : d); return; }
+  el.replaceChildren();
+  const r = f.data[0];
+  if (!r) { el.textContent = 'Нет данных за этот месяц.'; return; }
+  let ci = 0, ce = 0;
+  const act = d.data.filter((x) => x.month === r.month).map((x) => { ci += x.income; ce += x.expense; return {dom: +x.date.slice(8, 10), inc: ci, exp: ce, day: x.day}; });
+  const last = act[act.length - 1];
+  const W = el.clientWidth || 600, H = 260, m = {t: 18, r: 70, b: 26, l: 56};
+  const x = d3.scaleLinear().domain([1, r.dim]).range([m.l, W - m.r]);
+  const y = d3.scaleLinear().domain([0, Math.max(r.f_income, r.f_expense, last.inc) || 1]).nice(4).range([H - m.b, m.t]);
+  const svg = d3.select(el).append('svg').attr('height', H).attr('role', 'img').attr('aria-label', 'Накопленные поступления и расходы за месяц и прогноз до конца месяца');
+  const ticks = y.ticks(4);
+  svg.append('g').selectAll('line').data(ticks).join('line').attr('x1', m.l).attr('x2', W - m.r).attr('y1', (t) => y(t)).attr('y2', (t) => y(t)).style('stroke', 'var(--line)').style('stroke-dasharray', (t) => t ? '3 4' : null);
+  svg.append('g').selectAll('text').data(ticks).join('text').attr('x', m.l - 6).attr('y', (t) => y(t) + 4).attr('text-anchor', 'end').text((t) => t ? short(t) : '0');
+  const xt = [1, 5, 10, 15, 20, 25, r.dim].filter((v, i, a) => a.indexOf(v) === i && (v === r.dim || r.dim - v >= 3));
+  svg.append('g').selectAll('text').data(xt).join('text').attr('x', (v) => x(v)).attr('y', H - 8).attr('text-anchor', 'middle').text((v) => v);
+  [['inc', 'f_income', 0], ['exp', 'f_expense', 2]].forEach(([k, fk, ci2]) => {
+    const line = d3.line().x((p) => x(p.dom)).y((p) => y(p[k]));
+    svg.append('path').attr('d', line(act)).style('fill', 'none').style('stroke', col(ci2)).style('stroke-width', 2.5).style('stroke-linejoin', 'round');
+    if (last.dom < r.dim) {
+      svg.append('path').attr('d', line([last, {dom: r.dim, [k]: r[fk]}])).style('fill', 'none').style('stroke', col(ci2)).style('stroke-width', 2).style('stroke-dasharray', '5 5').style('opacity', 0.8);
+    }
+    svg.append('circle').attr('cx', x(last.dom)).attr('cy', y(last[k])).attr('r', 4.5).style('fill', col(ci2)).style('stroke', 'var(--panel)').style('stroke-width', 2);
+    svg.append('text').attr('class', 'val').attr('x', x(r.dim) + 8).attr('y', y(r[fk]) + 4).text(short(r[fk]));
+  });
+  if (act.length === 1) svg.append('text').attr('x', x(last.dom) + 8).attr('y', y(last.inc) - 8).text(last.day);
+});
+
+// По дням недели
+live('wdchart', (el) => {
+  const d = dash.data('weekdays');
+  if (d.status !== 'ok') { el.textContent = failText(d); return; }
+  barChart(el, d.data.map((r) => ({key: r.wd, label: r.wd + ' (' + r.n + ')', title: r.name + ': в среднем за ' + r.n + ' дн.',
+    cash: r.cash, card: r.card, income: r.income, expense: r.expense, close: null, on: r.n > 0, one: false, empty: r.n === 0})), () => {});
+});
+dash.draw('wd-best', (el) => {
+  const d = dash.data('weekdays');
+  el.replaceChildren();
+  if (d.status !== 'ok') return;
+  const rs = d.data.map((r, i) => ({...r, i})).filter((r) => r.n > 0);
+  const total = d3.sum(d.data, (r) => r.n);
+  if (rs.length < 2) { el.textContent = 'Когда накопятся данные хотя бы за два разных дня недели, здесь появится сравнение.'; return; }
+  const hi = rs.reduce((a, r) => r.income > a.income ? r : a), lo = rs.reduce((a, r) => r.income < a.income ? r : a);
+  const num = (r) => { const b = document.createElement('b'); b.textContent = fmt(r.income); b.dataset.source = 'weekdays'; b.dataset.field = 'income'; b.dataset.row = String(r.i); return b; };
+  const w = (t) => { const b = document.createElement('b'); b.textContent = t; return b; };
+  el.append(document.createTextNode('Больше всего поступает по '), w(hi.po), document.createTextNode(': в среднем '), num(hi),
+    document.createTextNode(' сом. Меньше всего по '), w(lo.po), document.createTextNode(': '), num(lo), document.createTextNode(' сом.'));
+  if (total < 21) el.append(document.createTextNode(' Пока в данных ' + total + ' дн., картина станет точнее через несколько недель.'));
+});
+
+// Кассиры
+dash.draw('cashier-rows', (tb) => {
+  const rows = rowsOf(tb, 'cashiers');
+  if (!rows) return;
+  if (!rows.length) { const tr = document.createElement('tr'); td(tr, 'За этот период смен нет.').colSpan = 9; tb.append(tr); return; }
+  rows.forEach((r) => {
+    const tr = document.createElement('tr'); tr.dataset.key = r.name;
+    tdNode(tr, r.name === 'Не указан' ? document.createTextNode('Кассир не указан') : person(r.name), 'lbl');
+    td(tr, String(r.shifts), 'txtnum');
+    td(tr, r.income, 'num'); td(tr, r.avg, 'num'); td(tr, r.expense, 'num');
+    const iss = td(tr, String(r.issues), 'txtnum'); if (r.issues) iss.classList.add('warn');
+    const sh = td(tr, r.short, 'num'); if (r.short) sh.classList.add('down');
+    td(tr, r.surplus, 'num');
+    const nb = td(tr, String(r.nobank), 'txtnum'); if (r.nobank) nb.classList.add('warn');
+    tb.append(tr);
+  });
+});
+}

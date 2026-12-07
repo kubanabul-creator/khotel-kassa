@@ -1,0 +1,408 @@
+#!/usr/bin/env python3
+"""Загрузка кассы K Hotel: Google-таблица смен -> Supabase.
+
+Разбирает листы смен так же, как site/js/calcs.js ожидает (логика взята из dashboard/parse.js),
+и записывает их в Supabase через upsert. Строки, которых больше нет в таблице, удаляются из базы,
+поэтому повторный запуск не создаёт дублей и не оставляет старых цифр.
+
+Переменные окружения (или файл .env в корне репозитория):
+  SUPABASE_URL          адрес проекта, https://xxxx.supabase.co
+  SUPABASE_SERVICE_KEY  service role key (секрет, только для этого скрипта)
+  GOOGLE_SA_JSON        путь к JSON-файлу сервисного аккаунта Google
+  KASSA_SHEET_ID        id Google-таблицы (необязательно, по умолчанию «Касса декабрь»)
+
+Запуск:  python3 loader/kassa_loader.py            загрузить в Supabase
+         python3 loader/kassa_loader.py --dry-run  только разобрать и показать итоги
+"""
+import argparse
+import json
+import math
+import os
+import re
+import sys
+from datetime import datetime, timezone
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+DEFAULT_SHEET_ID = "1kt961g7Tu-p6pcuTUjy56SWOJBd_p4MFUTXpFqFLpPI"
+TITLE_RE = re.compile(r"^\s*(\d{2})\.(\d{2})\.(\d{4})\s+(\S+)\s*$")
+LAT = {"A": "А", "B": "В", "a": "а", "e": "е", "o": "о", "c": "с", "p": "р", "x": "х"}
+NOT_COST = ("Размен валюты", "Сдача гостю")
+
+
+# ---------- настройки ----------
+
+def load_env():
+    path = os.path.join(ROOT, ".env")
+    if os.path.exists(path):
+        with open(path, encoding="utf-8") as fh:
+            for line in fh:
+                line = line.strip()
+                if not line or line.startswith("#") or "=" not in line:
+                    continue
+                k, v = line.split("=", 1)
+                os.environ.setdefault(k.strip(), v.strip().strip('"').strip("'"))
+
+
+def need(name):
+    v = os.environ.get(name, "").strip()
+    if not v:
+        sys.exit("Не задана переменная %s (впишите её в .env)" % name)
+    return v
+
+
+# ---------- чтение Google-таблицы ----------
+
+def fetch_sheets(sheet_id, sa_path):
+    from google.oauth2 import service_account
+    from google.auth.transport.requests import AuthorizedSession
+
+    if not os.path.exists(sa_path):
+        sys.exit("Файл сервисного аккаунта не найден: %s" % sa_path)
+    creds = service_account.Credentials.from_service_account_file(
+        sa_path, scopes=["https://www.googleapis.com/auth/spreadsheets.readonly"])
+    s = AuthorizedSession(creds)
+    r = s.get("https://sheets.googleapis.com/v4/spreadsheets/%s" % sheet_id, params={
+        "includeGridData": "true",
+        "fields": "sheets(properties(title),data(rowData(values(effectiveValue))))",
+    }, timeout=60)
+    if r.status_code != 200:
+        sys.exit("Google Таблицы ответили %s: %s" % (r.status_code, r.text[:300]))
+    return r.json()
+
+
+def cells_of(sheet):
+    """{(row, col): value} с нумерацией с 1, как в parse.js."""
+    cells = {}
+    data = sheet.get("data") or [{}]
+    for ri, row in enumerate(data[0].get("rowData") or []):
+        for ci, v in enumerate(row.get("values") or []):
+            ev = v.get("effectiveValue")
+            if not ev:
+                continue
+            if "numberValue" in ev:
+                val = ev["numberValue"]
+            elif "stringValue" in ev:
+                val = ev["stringValue"]
+            elif "boolValue" in ev:
+                val = str(ev["boolValue"]).lower()
+            else:
+                continue
+            cells[(ri + 1, ci + 1)] = val
+    return cells
+
+
+# ---------- разбор (как в parse.js) ----------
+
+def cyr(s):
+    return "".join(LAT.get(ch, ch) for ch in s)
+
+
+def num(v):
+    if v is None or v == "":
+        return 0.0
+    if isinstance(v, (int, float)):
+        return float(v)
+    try:
+        n = float(re.sub(r"[\s ]", "", str(v)).replace(",", "."))
+        return n if math.isfinite(n) else 0.0
+    except ValueError:
+        return 0.0
+
+
+def room(v):
+    if v is None:
+        return ""
+    if isinstance(v, (int, float)):
+        if float(v).is_integer():
+            return str(int(v))
+        a, b = ("%.3f" % v).split(".")
+        return a + ", " + b
+    return re.sub(r"\s+", " ", str(v)).strip().replace(".", ", ")
+
+
+def income_type(t):
+    if "размен" in t: return "Размен валюты"
+    if "трансфер" in t: return "Трансфер"
+    if "поздн" in t: return "Поздний выезд"
+    if "штраф" in t: return "Штраф"
+    if "мини" in t or "mini" in t or "mını" in t: return "Мини-бар"
+    if "предоплат" in t: return "Предоплата"
+    return "Проживание"
+
+
+def channel(t):
+    if "дир" in t: return "Директор QR"
+    if "оптима" in t or "optima" in t: return "Оптима"
+    if "kicb" in t: return "KICB"
+    if "ккб" in t: return "ККБ"
+    if "dingo" in t: return "Dingo"
+    return "Не указан"
+
+
+def pay_of(t):
+    if re.search(r"qr|кюар|кьюар|куар|дир", t): return "QR"
+    if re.search(r"card|карт", t): return "Карта"
+    return "Не указано"
+
+
+def expense_type(t, fx):
+    if "размен" in t: return "Размен валюты"
+    if "сдача" in t or fx: return "Сдача гостю"
+    if "закуп" in t: return "Закуп"
+    if "аванс" in t or "эже" in t: return "Авансы и выдачи"
+    if "трансфер" in t: return "Трансфер"
+    if "вода" in t: return "Вода"
+    return "Хозрасходы"
+
+
+def person(v):
+    if v is None or v == "":
+        return ""
+    s = cyr(re.sub(r"^\s*R\s*:\s*", "", str(v)).strip())
+    return "Жанара" if s.lower().startswith("zh") else s
+
+
+def js_round(v):
+    return math.floor(v + 0.5)
+
+
+def fmt(v):
+    r = js_round(v)
+    s = "{:,}".format(abs(int(r))).replace(",", " ")
+    return ("-" if r < 0 else "") + s
+
+
+def r2(v):
+    return js_round(v * 100) / 100
+
+
+def text(v):
+    return "" if v is None else str(v)
+
+
+def end_row(cells):
+    max_row = max([r for r, _ in cells] or [0])
+    r = 7
+    while r <= max_row and text(cells.get((r, 1))).strip().upper() != "ОСТАТОК В КАССЕ":
+        r += 1
+    return r
+
+
+def parse(api):
+    sheets = []
+    for sh in api.get("sheets", []):
+        title = sh["properties"]["title"]
+        m = TITLE_RE.match(title)
+        if not m:
+            continue
+        d, mo, y, letter = m.groups()
+        sheets.append({"title": title, "cells": cells_of(sh), "date": "%s-%s-%s" % (y, mo, d),
+                       "day": "%s.%s" % (d, mo), "shift": cyr(letter).upper()})
+    sheets.sort(key=lambda s: (s["date"], s["shift"]))
+
+    ops, shifts = [], []
+    for s in sheets:
+        g = lambda r, c, cells=s["cells"]: cells.get((r, c))
+        usd_rate = num(g(3, 2)) or 87.5
+        eur_rate = num(g(3, 4))
+        stop = end_row(s["cells"])
+        mine = []
+        for r in range(7, stop):
+            item = room(g(r, 1))
+            note = text(g(r, 12)).strip()
+            t = (item + " " + note).lower()
+            kgs, usd, eur, rub, card, ret, exp, exp_usd = [num(g(r, c)) for c in range(2, 10)]
+
+            def add(part, **o):
+                mine.append(dict(id="%s|%d|%s" % (s["title"], r, part), sheet=s["title"], row_no=r, part=part,
+                                 date=s["date"], day=s["day"], shift=s["shift"], item=item or note, note=note,
+                                 channel=o.pop("channel", None), pay=o.pop("pay", None), **o))
+
+            cash_in = dict(kind="Приход", method="Наличные", channel="Касса", category=income_type(t))
+            cash_out = dict(kind="Расход", method="Наличные", channel="Касса")
+            if kgs:
+                add("kgs", currency="KGS", amount=kgs, amount_kgs=kgs, **cash_in)
+            for part, cur, v, k in (("usd", "USD", usd, usd_rate), ("eur", "EUR", eur, eur_rate), ("rub", "RUB", rub, 1)):
+                if v:
+                    add(part, currency=cur, amount=v, amount_kgs=r2(v * k), **cash_in)
+            if card:
+                add("card", kind="Приход", method="Карта/QR", channel=channel(t), pay=pay_of(t),
+                    category=income_type(t), currency="KGS", amount=card, amount_kgs=card)
+            if ret:
+                add("ret", category="Возврат гостю", currency="KGS", amount=ret, amount_kgs=ret, **cash_out)
+            if exp:
+                add("exp", category=expense_type(t, usd > 0 or eur > 0 or rub > 0), currency="KGS",
+                    amount=exp, amount_kgs=exp, **cash_out)
+            if exp_usd:
+                add("expusd", category=expense_type(t, False), currency="USD", amount=exp_usd,
+                    amount_kgs=r2(exp_usd * usd_rate), **cash_out)
+        ops.extend(mine)
+
+        def ssum(pred):
+            return sum(x["amount"] for x in mine if pred(x))
+
+        def rec(c):
+            v = g(stop + 1, c)
+            return None if v is None or v == "" else num(v)
+
+        start_kgs, start_usd = num(g(6, 2)), num(g(6, 3))
+        cash_in_v = ssum(lambda x: x["kind"] == "Приход" and x["method"] == "Наличные" and x["currency"] == "KGS")
+        cash_out_v = ssum(lambda x: x["kind"] == "Расход" and x["currency"] == "KGS")
+        usd_in = ssum(lambda x: x["kind"] == "Приход" and x["currency"] == "USD")
+        usd_out = ssum(lambda x: x["kind"] == "Расход" and x["currency"] == "USD")
+        shifts.append(dict(
+            sheet=s["title"], key=s["day"] + " " + s["shift"], date=s["date"], day=s["day"], shift=s["shift"],
+            usd_rate=usd_rate, eur_rate=eur_rate,
+            start_kgs=start_kgs, cash_in=cash_in_v, cash_out=cash_out_v, calc_kgs=start_kgs + cash_in_v - cash_out_v,
+            rec_kgs=rec(2), card=ssum(lambda x: x["method"] == "Карта/QR"), rec_card=rec(6),
+            start_usd=start_usd, usd_in=usd_in, usd_out=usd_out, calc_usd=start_usd + usd_in - usd_out, rec_usd=rec(4),
+            handed_by=person(g(stop + 2, 2)), taken_by=person(g(stop + 3, 2))))
+
+    for i, s in enumerate(shifts):
+        notes = []
+        if s["rec_kgs"] is None:
+            notes.append("Остаток KGS не записан (по расчёту %s)" % fmt(s["calc_kgs"]))
+        elif abs(s["rec_kgs"] - s["calc_kgs"]) > 0.5:
+            notes.append("Остаток KGS %s, по расчёту %s" % (fmt(s["rec_kgs"]), fmt(s["calc_kgs"])))
+        if s["rec_usd"] is None and s["calc_usd"]:
+            notes.append("Остаток USD не записан (по расчёту %s)" % fmt(s["calc_usd"]))
+        elif s["rec_usd"] is not None and abs(s["rec_usd"] - s["calc_usd"]) > 0.5:
+            notes.append("Остаток USD %s, по расчёту %s" % (fmt(s["rec_usd"]), fmt(s["calc_usd"])))
+        if s["rec_card"] is not None and abs(s["rec_card"] - s["card"]) > 0.5:
+            notes.append("Итог карт %s, по строкам %s" % (fmt(s["rec_card"]), fmt(s["card"])))
+        if i + 1 < len(shifts):
+            n = shifts[i + 1]
+            close = s["rec_kgs"] if s["rec_kgs"] is not None else s["calc_kgs"]
+            if abs(n["start_kgs"] - close) > 0.5:
+                notes.append("Следующая смена приняла %s KGS вместо %s" % (fmt(n["start_kgs"]), fmt(close)))
+        if not s["taken_by"]:
+            notes.append("Смена не принята (нет «Принял»)")
+        s["diff_kgs"] = None if s["rec_kgs"] is None else r2(s["rec_kgs"] - s["calc_kgs"])
+        s["status"] = "Есть замечания" if notes else "Сходится"
+        s["notes"] = "; ".join(notes)
+
+    for i, o in enumerate(ops):
+        o["n"] = i + 1
+
+    handovers = []
+    for o in ops:
+        t = ((o["item"] or "") + " " + (o["note"] or "")).lower()
+        if o["kind"] == "Расход" and ("инкасс" in t or ("сдал" in t and "директор" in t)):
+            handovers.append(dict(id=o["id"], sheet=o["sheet"], date=o["date"], shift=o["shift"],
+                                  amount=o["amount"], currency=o["currency"], note=o["note"] or o["item"]))
+    return shifts, ops, handovers
+
+
+# ---------- запись в Supabase ----------
+
+class Supa:
+    def __init__(self, url, key):
+        import requests
+        self.base = url.rstrip("/") + "/rest/v1/"
+        self.s = requests.Session()
+        self.s.headers.update({"apikey": key, "Content-Type": "application/json"})
+        if key.startswith("eyJ"):  # старый формат ключа (JWT) нужно передавать и в Authorization
+            self.s.headers["Authorization"] = "Bearer " + key
+
+    def _check(self, r, what):
+        if r.status_code >= 300:
+            sys.exit("Supabase: ошибка при «%s»: %s %s" % (what, r.status_code, r.text[:300]))
+        return r
+
+    def upsert(self, table, rows, key):
+        for i in range(0, len(rows), 500):
+            chunk = rows[i:i + 500]
+            r = self.s.post(self.base + table, params={"on_conflict": key}, data=json.dumps(chunk),
+                            headers={"Prefer": "resolution=merge-duplicates,return=minimal"}, timeout=60)
+            self._check(r, "запись в " + table)
+
+    def ids(self, table, col):
+        out, step = [], 1000
+        while True:
+            r = self.s.get(self.base + table, params={"select": col, "order": col},
+                           headers={"Range": "%d-%d" % (len(out), len(out) + step - 1)}, timeout=60)
+            self._check(r, "чтение " + table)
+            part = r.json()
+            out.extend(x[col] for x in part)
+            if len(part) < step:
+                return out
+
+    def delete_in(self, table, col, values):
+        for i in range(0, len(values), 100):
+            chunk = values[i:i + 100]
+            quoted = ",".join('"%s"' % v.replace("\\", "\\\\").replace('"', '\\"') for v in chunk)
+            r = self.s.delete(self.base + table, params={col: "in.(%s)" % quoted},
+                              headers={"Prefer": "return=minimal"}, timeout=60)
+            self._check(r, "удаление из " + table)
+
+    def insert_one(self, table, row):
+        r = self.s.post(self.base + table, data=json.dumps(row), headers={"Prefer": "return=representation"}, timeout=60)
+        return self._check(r, "запись в " + table).json()[0]
+
+    def patch(self, table, match, row):
+        r = self.s.patch(self.base + table, params=match, data=json.dumps(row),
+                         headers={"Prefer": "return=minimal"}, timeout=60)
+        self._check(r, "обновление " + table)
+
+
+def summary(shifts, ops):
+    dates = sorted({s["date"] for s in shifts})
+    inc = sum(o["amount_kgs"] for o in ops if o["kind"] == "Приход" and o["currency"] == "KGS" and o["category"] != "Размен валюты")
+    exp = sum(o["amount_kgs"] for o in ops if o["kind"] == "Расход" and o["currency"] == "KGS" and o["category"] not in NOT_COST)
+    return ("Листов смен: %d (%s – %s), операций: %d. Поступления: %s сом, расходы из кассы: %s сом."
+            % (len(shifts), dates[0] if dates else "—", dates[-1] if dates else "—", len(ops), fmt(inc), fmt(exp)))
+
+
+def main():
+    ap = argparse.ArgumentParser(description="Загрузка кассы K Hotel из Google-таблицы в Supabase")
+    ap.add_argument("--dry-run", action="store_true", help="только разобрать таблицу, в Supabase ничего не писать")
+    ap.add_argument("--from-json", help="разобрать сохранённый ответ Google API вместо запроса (для проверки)")
+    ap.add_argument("--dump", help="сохранить ответ Google API в этот файл (для проверки, НЕ в папку репозитория)")
+    args = ap.parse_args()
+    load_env()
+
+    if args.from_json:
+        with open(args.from_json, encoding="utf-8") as fh:
+            api = json.load(fh)
+    else:
+        sa = need("GOOGLE_SA_JSON")
+        if not os.path.isabs(sa):
+            sa = os.path.join(ROOT, sa)
+        api = fetch_sheets(os.environ.get("KASSA_SHEET_ID") or DEFAULT_SHEET_ID, sa)
+        if args.dump:
+            with open(args.dump, "w", encoding="utf-8") as fh:
+                json.dump(api, fh, ensure_ascii=False)
+
+    shifts, ops, handovers = parse(api)
+    print(summary(shifts, ops))
+    if args.dry_run:
+        return
+
+    db = Supa(need("SUPABASE_URL"), need("SUPABASE_SERVICE_KEY"))
+    run = db.insert_one("load_runs", {"status": "running"})
+    now = datetime.now(timezone.utc).isoformat()
+    for rows in (shifts, ops, handovers):
+        for x in rows:
+            x["loaded_at"] = now
+
+    db.upsert("shifts", shifts, "sheet")
+    db.upsert("operations", ops, "id")
+    db.upsert("cash_handovers", handovers, "id")
+
+    keep_h, keep_o, keep_s = {h["id"] for h in handovers}, {o["id"] for o in ops}, {s["sheet"] for s in shifts}
+    stale_h = [x for x in db.ids("cash_handovers", "id") if x not in keep_h]
+    stale_o = [x for x in db.ids("operations", "id") if x not in keep_o]
+    stale_s = [x for x in db.ids("shifts", "sheet") if x not in keep_s]
+    db.delete_in("cash_handovers", "id", stale_h)
+    db.delete_in("operations", "id", stale_o)
+    db.delete_in("shifts", "sheet", stale_s)
+
+    db.patch("load_runs", {"id": "eq.%d" % run["id"]}, {
+        "status": "ok", "finished_at": datetime.now(timezone.utc).isoformat(),
+        "sheets": len(shifts), "operations": len(ops),
+        "message": "удалено устаревших строк: %d" % (len(stale_h) + len(stale_o) + len(stale_s))})
+    print("Записано в Supabase. Удалено устаревших строк: %d." % (len(stale_h) + len(stale_o) + len(stale_s)))
+
+
+if __name__ == "__main__":
+    main()

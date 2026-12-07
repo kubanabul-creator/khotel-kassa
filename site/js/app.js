@@ -1,0 +1,117 @@
+// Вход по ссылке на почту и загрузка данных из Supabase.
+// До входа на странице нет ни одной цифры: расчёты и отрисовка подключаются только после проверки доступа.
+(() => {
+  const cfg = window.KX_CONFIG;
+  const sb = window.supabase.createClient(cfg.url, cfg.key, {
+    auth: {persistSession: true, autoRefreshToken: true, detectSessionInUrl: true}
+  });
+  const $ = (id) => document.getElementById(id);
+  const show = (which) => { $('auth').hidden = which !== 'auth'; $('app').hidden = which !== 'app'; };
+  const msg = (text, kind) => { const m = $('auth-msg'); m.textContent = text; m.className = 'msg' + (kind ? ' ' + kind : ''); };
+
+  // Тема на экране входа такая же, как в отчёте
+  try {
+    const t = localStorage.getItem('kx-theme') || 'auto';
+    $('auth').classList.toggle('kx-light', t === 'light');
+    $('auth').classList.toggle('kx-dark', t === 'dark');
+  } catch (e) {}
+
+  $('auth-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const email = $('auth-email').value.trim().toLowerCase();
+    if (!email) return;
+    const btn = $('auth-btn');
+    btn.disabled = true;
+    msg('Отправляем ссылку…');
+    const {error} = await sb.auth.signInWithOtp({email, options: {emailRedirectTo: location.origin + location.pathname}});
+    btn.disabled = false;
+    if (error && error.status === 429) { msg('Слишком много попыток. Подождите несколько минут и попробуйте снова.', 'err'); return; }
+    // Одинаковый ответ для любой почты: по нему нельзя узнать, кто есть в списке.
+    msg('Если эта почта есть в списке, на неё пришло письмо со ссылкой для входа. Откройте ссылку на этом же устройстве.', 'ok');
+  });
+
+  const loadScript = (src) => new Promise((ok, fail) => {
+    const s = document.createElement('script');
+    s.src = src; s.onload = ok; s.onerror = () => fail(new Error('Не загрузился ' + src));
+    document.body.append(s);
+  });
+
+  const fetchAll = async (table, order) => {
+    const out = [];
+    const step = 1000;
+    for (;;) {
+      let q = sb.from(table).select('*');
+      order.forEach((c) => { q = q.order(c, {ascending: true}); });
+      const {data, error} = await q.range(out.length, out.length + step - 1);
+      if (error) throw error;
+      out.push(...data);
+      if (data.length < step) return out;
+    }
+  };
+
+  const stamp = (iso) => {
+    if (!iso) return '';
+    const d = new Date(iso);
+    const p = (n) => String(n).padStart(2, '0');
+    return p(d.getDate()) + '.' + p(d.getMonth() + 1) + ' в ' + p(d.getHours()) + ':' + p(d.getMinutes());
+  };
+
+  const loadData = async () => {
+    dash.setBaseStatus('ops', 'loading');
+    dash.setBaseStatus('shifts', 'loading');
+    dash.refresh();
+    try {
+      const [shifts, ops, runs] = await Promise.all([
+        fetchAll('shifts', ['date', 'shift']),
+        fetchAll('operations', ['n']),
+        sb.from('load_runs').select('finished_at').eq('status', 'ok').order('finished_at', {ascending: false}).limit(1)
+      ]);
+      dash.setBase('shifts', shifts);
+      dash.setBase('ops', ops);
+      dash.refresh();
+      const last = runs.data && runs.data[0] ? runs.data[0].finished_at : null;
+      $('loaded-at').textContent = last ? 'Данные из таблицы на ' + stamp(last) : 'Данные ещё не загружались';
+    } catch (e) {
+      console.error(e);
+      dash.setBaseStatus('ops', 'error');
+      dash.setBaseStatus('shifts', 'error');
+      dash.refresh();
+    }
+  };
+
+  let booted = false;
+  let current = null;
+  const enter = async (session) => {
+    if (current === session.user.id) return;
+    const {data, error} = await sb.from('allowed_emails').select('email').limit(1);
+    if (error || !data || !data.length) {
+      await sb.auth.signOut();
+      show('auth');
+      msg('У этой почты нет доступа к отчёту. Попросите владельца добавить её в список.', 'err');
+      return;
+    }
+    current = session.user.id;
+    $('who').textContent = session.user.email;
+    show('app');
+    if (!booted) {
+      booted = true;
+      await loadScript('js/calcs.js');
+      await loadScript('js/draw.js');
+      dash.start();
+    }
+    await loadData();
+  };
+
+  $('logout').addEventListener('click', async () => {
+    await sb.auth.signOut();
+    location.replace(location.pathname);
+  });
+
+  sb.auth.onAuthStateChange((event, session) => {
+    // Вызовы Supabase — вне обработчика, как советует документация
+    setTimeout(() => {
+      if (session) enter(session).catch((e) => { console.error(e); show('auth'); msg('Не удалось открыть отчёт. Обновите страницу.', 'err'); });
+      else { current = null; show('auth'); }
+    }, 0);
+  });
+})();

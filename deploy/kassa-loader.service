@@ -1,0 +1,17 @@
+# Пример для сервера. На ноутбуке не включать.
+# Положить в /etc/systemd/system/ (или ~/.config/systemd/user/ без строки User=) и поправить пути.
+[Unit]
+Description=Загрузка кассы K Hotel из Google-таблицы в Supabase
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=khotel
+WorkingDirectory=/home/khotel/khotel-kassa
+# Ключи читаются из .env в корне репозитория (файл кладётся на сервер вручную, chmod 600)
+ExecStart=/usr/bin/python3 /home/khotel/khotel-kassa/loader/kassa_loader.py
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadOnlyPaths=/home/khotel/khotel-kassa
