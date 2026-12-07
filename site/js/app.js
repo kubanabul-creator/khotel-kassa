@@ -2,6 +2,8 @@
 // До входа на странице нет ни одной цифры: расчёты и отрисовка подключаются только после проверки доступа.
 (() => {
   const cfg = window.KX_CONFIG;
+  // Номер версии подставляется при публикации (.github/workflows/pages.yml), чтобы браузер не брал старые файлы из кеша
+  const VERSION = '__V__';
   const sb = window.supabase.createClient(cfg.url, cfg.key, {
     auth: {persistSession: true, autoRefreshToken: true, detectSessionInUrl: true}
   });
@@ -123,8 +125,8 @@
     show('app');
     if (!booted) {
       booted = true;
-      await loadScript('js/calcs.js');
-      await loadScript('js/draw.js');
+      await loadScript('js/calcs.js?v=' + VERSION);
+      await loadScript('js/draw.js?v=' + VERSION);
       dash.start();
     }
     await loadData();

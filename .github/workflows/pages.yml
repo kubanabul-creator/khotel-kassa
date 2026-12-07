@@ -21,6 +21,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/configure-pages@v5
+      - name: Номер версии в адресах файлов
+        run: |
+          v="${GITHUB_SHA::7}"
+          sed -i "s/__V__/$v/g" site/index.html site/js/app.js
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site
