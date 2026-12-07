@@ -203,3 +203,6 @@ html,body{margin:0;padding:0}
 @media print{.kx .me{display:none!important}}
 
 .kx[hidden]{display:none!important}
+.kx .authform{display:grid;gap:18px}
+.kx .authform .lede{margin:0}
+.kx .link.alt{justify-self:center;font-size:14px}

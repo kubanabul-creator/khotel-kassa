@@ -11,14 +11,24 @@
 </head>
 <body>
 <div class="kx kx-auth" id="auth">
-<form class="authcard" id="auth-form" autocomplete="on">
+<div class="authcard">
 <div class="brand"><span class="logo"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 21V5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v16"/><path d="M2 21h20M9 7h1M14 7h1M9 11h1M14 11h1M10 21v-4h4v4"/></svg></span><div><b>K Hotel</b><small>Касса ресепшена</small></div></div>
 <h1>Вход в отчёт</h1>
-<p class="lede">Введите почту. Мы пришлём ссылку для входа, пароль не нужен. Отчёт видят только почты из списка владельца.</p>
-<label class="set"><span>Почта</span><input type="email" id="auth-email" required autocomplete="email" inputmode="email" placeholder="name@example.com"></label>
-<button type="submit" class="btn primary" id="auth-btn">Получить ссылку</button>
-<p class="msg" id="auth-msg" role="status" aria-live="polite"></p>
+<form class="authform" id="auth-form" autocomplete="on">
+<p class="lede">Введите логин и пароль, которые выдал владелец.</p>
+<label class="set"><span>Логин</span><input type="text" id="auth-login" name="username" required autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="например, elnura"></label>
+<label class="set"><span>Пароль</span><input type="password" id="auth-pass" name="password" required autocomplete="current-password"></label>
+<button type="submit" class="btn primary" id="auth-btn">Войти</button>
+<button type="button" class="link alt" id="to-link">Войти по ссылке на почту</button>
 </form>
+<form class="authform" id="link-form" autocomplete="on" hidden>
+<p class="lede">Введите почту. Мы пришлём ссылку для входа. Ссылка работает только для почт из списка владельца.</p>
+<label class="set"><span>Почта</span><input type="email" id="auth-email" required autocomplete="email" inputmode="email" placeholder="name@example.com"></label>
+<button type="submit" class="btn primary" id="link-btn">Получить ссылку</button>
+<button type="button" class="link alt" id="to-pass">Войти по логину и паролю</button>
+</form>
+<p class="msg" id="auth-msg" role="status" aria-live="polite"></p>
+</div>
 </div>
 
 <div class="kx" id="app" hidden>

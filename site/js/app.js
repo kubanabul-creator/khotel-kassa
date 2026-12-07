@@ -16,11 +16,39 @@
     $('auth').classList.toggle('kx-dark', t === 'dark');
   } catch (e) {}
 
+  // Логин сотрудника хранится в Supabase как служебный адрес <логин>@kassa.khotel (писем на него нет)
+  const LOGIN_DOMAIN = 'kassa.khotel';
+  const switchTo = (which) => {
+    $('auth-form').hidden = which !== 'pass';
+    $('link-form').hidden = which !== 'link';
+    msg('');
+    (which === 'pass' ? $('auth-login') : $('auth-email')).focus();
+  };
+  $('to-link').addEventListener('click', () => switchTo('link'));
+  $('to-pass').addEventListener('click', () => switchTo('pass'));
+
   $('auth-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const login = $('auth-login').value.trim().toLowerCase();
+    const password = $('auth-pass').value;
+    if (!login || !password) return;
+    const email = login.includes('@') ? login : login + '@' + LOGIN_DOMAIN;
+    const btn = $('auth-btn');
+    btn.disabled = true;
+    msg('Проверяем…');
+    const {error} = await sb.auth.signInWithPassword({email, password});
+    btn.disabled = false;
+    $('auth-pass').value = '';
+    if (!error) { msg(''); return; }
+    if (error.status === 429) msg('Слишком много попыток. Подождите несколько минут и попробуйте снова.', 'err');
+    else msg('Неверный логин или пароль.', 'err');
+  });
+
+  $('link-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     const email = $('auth-email').value.trim().toLowerCase();
     if (!email) return;
-    const btn = $('auth-btn');
+    const btn = $('link-btn');
     btn.disabled = true;
     msg('Отправляем ссылку…');
     const {error} = await sb.auth.signInWithOtp({email, options: {emailRedirectTo: location.origin + location.pathname}});
@@ -87,7 +115,7 @@
     if (error || !data || !data.length) {
       await sb.auth.signOut();
       show('auth');
-      msg('У этой почты нет доступа к отчёту. Попросите владельца добавить её в список.', 'err');
+      msg('У этого входа нет доступа к отчёту. Обратитесь к владельцу.', 'err');
       return;
     }
     current = session.user.id;
