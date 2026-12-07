@@ -1,0 +1,12 @@
+# Пример для сервера: запуск загрузки раз в час. На ноутбуке не включать.
+[Unit]
+Description=Загрузка кассы K Hotel раз в час
+
+[Timer]
+OnBootSec=5min
+OnCalendar=hourly
+RandomizedDelaySec=120
+Persistent=true
+
+[Install]
+WantedBy=timers.target

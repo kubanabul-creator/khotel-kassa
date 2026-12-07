@@ -1,0 +1,12 @@
+# Вариант для пользователя без прав администратора (systemctl --user).
+# Установка: cp deploy/user/* ~/.config/systemd/user/ && systemctl --user daemon-reload && systemctl --user enable --now kassa-loader.timer
+[Unit]
+Description=Загрузка кассы K Hotel из Google-таблицы в Supabase
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/khotel-kassa
+# Ключи читаются из .env в корне репозитория (chmod 600)
+ExecStart=/usr/bin/python3 %h/khotel-kassa/loader/kassa_loader.py

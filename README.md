@@ -101,6 +101,27 @@ systemctl list-timers kassa-loader.timer   # когда следующий за�
 journalctl -u kassa-loader.service -n 20   # что было при последнем запуске
 ```
 
+### Без прав администратора (как на сервере khotel)
+
+Библиотеки ставятся из пакетов Ubuntu (один раз, нужен пароль администратора):
+
+```bash
+sudo apt install -y python3-requests python3-google-auth
+```
+
+Таймер запускается от имени пользователя:
+
+```bash
+mkdir -p ~/.config/systemd/user
+cp deploy/user/kassa-loader.service deploy/user/kassa-loader.timer ~/.config/systemd/user/
+systemctl --user daemon-reload
+systemctl --user enable --now kassa-loader.timer
+systemctl --user list-timers kassa-loader.timer
+journalctl --user -u kassa-loader.service -n 20
+```
+
+Чтобы таймер работал без входа в систему, у пользователя должен быть включён linger (`loginctl show-user $USER -p Linger` → `yes`).
+
 ## Перед каждым commit
 
 Проверка включается один раз:
