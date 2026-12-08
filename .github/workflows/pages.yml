@@ -25,7 +25,7 @@ jobs:
         run: |
           v="${GITHUB_SHA::7}"
           sed -i "s/__V__/$v/g" site/index.html site/js/app.js
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v4
         with:
           path: site
       - id: deployment
