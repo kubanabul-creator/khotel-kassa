@@ -15,7 +15,7 @@ applyTheme(saved, false);
 document.querySelectorAll('.kx .seg button[data-theme]').forEach((b) => b.addEventListener('click', () => applyTheme(b.dataset.theme, true)));
 
 // Вкладки
-const TABS = ['overview', 'rooms', 'income', 'expenses', 'avans', 'week', 'analytics'];
+const TABS = ['overview', 'rooms', 'anom', 'income', 'expenses', 'avans', 'week', 'analytics'];
 let current = 'overview';
 const showTab = (id) => {
   if (!TABS.includes(id)) id = 'overview';
@@ -24,7 +24,7 @@ const showTab = (id) => {
   document.querySelectorAll('.kx section.tab').forEach((s) => { s.hidden = s.id !== 'tab-' + id; });
   document.querySelectorAll('.kx .period-only').forEach((e) => { e.hidden = id === 'week' || id === 'rooms'; });
   document.querySelectorAll('.kx .week-only').forEach((e) => { e.hidden = id !== 'week'; });
-  document.querySelectorAll('.kx .head .print-btn').forEach((e) => { e.hidden = id === 'rooms'; });
+  document.querySelectorAll('.kx .head .print-btn').forEach((e) => { e.hidden = id === 'rooms' || id === 'anom'; });
   dash.setLink('tab-' + id);
   if (window.kxRerender) window.kxRerender();
 };
@@ -725,6 +725,130 @@ live('rooms-days', (tb) => {
     tb.append(tr);
   });
 });
+
+// Вкладка «Нестыковки»
+const periodLabel = () => { const d = dash.data('kpi'); return d.status === 'ok' && d.data[0] ? 'за ' + d.data[0].period : ''; };
+let anomGroup = 'Все';
+const AGROUPS = ['Все', 'Касса', 'Поступления', 'Расходы', 'Сводка'];
+const LEVEL = {error: ['Серьёзно', 'bad'], check: ['Проверить', 'warn'], info: ['Для сведения', 'info']};
+const anomAll = () => {
+  const a = dash.data('anom'), d = dash.data('shifts');
+  if (a.status !== 'ok' || d.status !== 'ok') return null;
+  const dates = [...new Set(d.data.map((s) => s.date))].sort();
+  const sel = selected(dates);
+  const list = a.data.filter((x) => sel.includes(x.date));
+  const e = dash.data('roomerr');
+  if (e.status === 'ok') {
+    const today = window.kxToday(), last = dates[dates.length - 1];
+    e.data.filter((x) => x.date <= today && (sel.includes(x.date) || (sel.includes(last) && x.date > last))).forEach((x) => list.push({
+      id: 'r' + x.id, date: x.date, day: isoDM(x.date), key: x.rooms.length ? '№ ' + x.rooms.join(', ') : 'Лист сводки', who: '',
+      group: 'Сводка', type: x.level === 'error' ? 'Ошибка в сводке' : 'Проверить сводку', level: x.level, amount: null, text: x.text}));
+  }
+  const rank = {error: 0, check: 1, info: 2};
+  return list.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : rank[a.level] - rank[b.level]));
+};
+live('anom-badge', (el) => {
+  const l = anomAll();
+  const n = l ? l.filter((x) => x.level !== 'info').length : 0;
+  el.hidden = !n; el.textContent = n > 99 ? '99+' : String(n);
+  el.classList.toggle('bad', !!l && l.some((x) => x.level === 'error'));
+});
+live('anom-period', (el) => { const d = dash.data('daily'); el.textContent = d.status === 'ok' ? periodLabel() : ''; });
+live('anom-kpis', (el) => {
+  el.replaceChildren();
+  const l = anomAll();
+  if (!l) { el.textContent = '—'; return; }
+  const real = l.filter((x) => x.level !== 'info');
+  const sum = (t) => l.filter((x) => x.type === t).reduce((a, x) => a + (+x.amount || 0), 0);
+  const cnt = (f) => l.filter(f).length;
+  const I = {
+    all: '<path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/>',
+    short: '<path d="M3 7l6 6 4-4 8 8"/><path d="M14 17h7v-7"/>',
+    plus: '<path d="M3 17l6-6 4 4 8-8"/><path d="M14 7h7v7"/>',
+    dbl: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>',
+    bank: '<rect x="2" y="5" width="20" height="14" rx="2.5"/><path d="M2 10h20M6 15h4"/>',
+    rooms: '<path d="M3 21V8l9-5 9 5v13"/><path d="M9 21v-6h6v6"/>'
+  };
+  [['all', real.some((x) => x.level === 'error') ? 'orange' : 'green', 'Всего нестыковок', fmt(real.length), cnt((x) => x.level === 'error') + ' серьёзных'],
+   ['short', 'orange', 'Недостачи, сом', fmt(sum('Недостача')), cnt((x) => x.type === 'Недостача') + ' смен'],
+   ['plus', 'sky', 'Излишки, сом', fmt(sum('Излишек')), cnt((x) => x.type === 'Излишек') + ' смен'],
+   ['dbl', 'violet', 'Двойные записи', fmt(cnt((x) => x.type === 'Двойная запись' || x.type === 'Возможный повтор' || x.type === 'Наличные или QR?')), 'и возможные повторы'],
+   ['bank', 'blue', 'Безнал без банка, сом', fmt(sum('Безнал без банка')), cnt((x) => x.type === 'Безнал без банка') + ' смен'],
+   ['rooms', 'amber', 'Ошибки в сводке', fmt(cnt((x) => x.group === 'Сводка')), 'по номерам']].forEach(([ic, color, lb, v, sub]) => {
+    const k = document.createElement('div'); k.className = 'kpi rk';
+    const c = document.createElement('span'); c.className = 'ic ' + color;
+    c.innerHTML = '<svg class="i" viewBox="0 0 24 24" aria-hidden="true">' + I[ic] + '</svg>';
+    const b = document.createElement('div');
+    const a1 = document.createElement('div'); a1.className = 'l'; a1.textContent = lb;
+    const a2 = document.createElement('div'); a2.className = 'v'; a2.textContent = v;
+    const a3 = document.createElement('div'); a3.className = 's'; a3.textContent = sub;
+    b.append(a1, a2, a3); k.append(c, b); el.append(k);
+  });
+});
+live('anom-groups', (el) => {
+  el.replaceChildren();
+  const l = anomAll() || [];
+  AGROUPS.forEach((g) => {
+    const b = document.createElement('button'); b.type = 'button';
+    const n = g === 'Все' ? l.length : l.filter((x) => x.group === g).length;
+    b.textContent = g + ' ' + n; b.setAttribute('aria-pressed', String(g === anomGroup));
+    b.onclick = () => { anomGroup = g; window.kxRerender(); };
+    el.append(b);
+  });
+});
+live('anom-rows', (tb) => {
+  tb.replaceChildren();
+  const all = anomAll();
+  if (!all) return;
+  const l = all.filter((x) => anomGroup === 'Все' || x.group === anomGroup);
+  if (!l.length) { const tr = document.createElement('tr'); td(tr, 'За этот период нестыковок не найдено.', 'ok').colSpan = 7; tb.append(tr); return; }
+  l.forEach((x) => {
+    const tr = document.createElement('tr'); tr.dataset.key = String(x.id);
+    if (x.level === 'info') tr.className = 'aside';
+    const [lt, lc] = LEVEL[x.level] || LEVEL.check;
+    const pill = document.createElement('span'); pill.className = 'pill ' + lc; pill.textContent = lt;
+    tdNode(tr, pill); td(tr, x.day, 'lbl'); td(tr, x.key); tdNode(tr, x.who ? person(x.who) : document.createTextNode(''));
+    td(tr, x.type); td(tr, x.text).classList.add('atext'); td(tr, x.amount, 'num');
+    tb.append(tr);
+  });
+  applySearch(tb);
+});
+live('anom-people', (tb) => {
+  tb.replaceChildren();
+  const l = anomAll();
+  if (!l) return;
+  const m = new Map();
+  l.filter((x) => x.who && x.level !== 'info').forEach((x) => {
+    const r = m.get(x.who) || {who: x.who, n: 0, short_n: 0, short: 0, surplus: 0, dbl: 0};
+    r.n++;
+    if (x.type === 'Недостача') { r.short_n++; r.short += +x.amount || 0; }
+    if (x.type === 'Излишек') r.surplus += +x.amount || 0;
+    if (x.type === 'Двойная запись' || x.type === 'Возможный повтор' || x.type === 'Наличные или QR?') r.dbl++;
+    m.set(x.who, r);
+  });
+  const rows = [...m.values()].sort((a, b) => b.short - a.short || b.n - a.n);
+  if (!rows.length) { const tr = document.createElement('tr'); td(tr, 'Нестыковок у кассиров нет.', 'ok').colSpan = 6; tb.append(tr); return; }
+  rows.forEach((r) => {
+    const tr = document.createElement('tr'); tr.dataset.key = r.who;
+    tdNode(tr, person(r.who)); td(tr, r.n, 'num'); td(tr, r.short_n, 'num');
+    const c = td(tr, r.short, 'num'); if (r.short) c.classList.add('down');
+    td(tr, r.surplus, 'num'); td(tr, r.dbl, 'num');
+    tr.style.cursor = 'pointer';
+    tr.onclick = () => { const i = document.querySelector('.kx input[data-search="anom-rows"]'); if (i) { i.value = String(r.who); anomGroup = 'Все'; window.kxRerender(); document.getElementById('anom-list').scrollIntoView({behavior: 'smooth', block: 'start'}); } };
+    tb.append(tr);
+  });
+});
+const anomXlsx = () => {
+  const l = anomAll();
+  if (!l || !window.kxXlsx) return;
+  const lv = {error: 'Серьёзно', check: 'Проверить', info: 'Для сведения'};
+  const rows = [['Важность', 'Дата', 'Смена или номер', 'Кассир', 'Раздел', 'Что не так', 'Подробно', 'Сумма, сом']]
+    .concat(l.map((x) => [lv[x.level] || '', x.date.slice(8, 10) + '.' + x.date.slice(5, 7) + '.' + x.date.slice(0, 4), x.key || '', x.who || '', x.group, x.type, x.text, x.amount == null ? '' : Math.round(+x.amount)]));
+  const p = periodLabel().replace(/[^\wа-яА-ЯёЁ.\- ]/g, '').trim();
+  window.kxDownload(window.kxXlsx([{name: 'Нестыковки', rows, widths: [12, 11, 14, 14, 13, 22, 90, 12]}]), 'Нестыковки K Hotel ' + p + '.xlsx');
+};
+const axb = document.getElementById('anom-xlsx');
+if (axb) axb.addEventListener('click', anomXlsx);
 
 // Вкладка «Авансы и выдачи»
 dash.draw('avans-rows', (tb) => {

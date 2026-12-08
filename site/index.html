@@ -37,6 +37,7 @@
 <nav class="tabs" role="tablist" aria-label="Разделы отчёта">
 <button type="button" role="tab" data-tab="overview" aria-selected="true"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>Обзор</button>
 <button type="button" role="tab" data-tab="rooms" aria-selected="false"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21V8l9-5 9 5v13"/><path d="M9 21v-6h6v6"/><path d="M3 21h18"/></svg>Сводка</button>
+<button type="button" role="tab" data-tab="anom" aria-selected="false"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/></svg>Нестыковки<span class="tbadge" data-draw="anom-badge" data-source="anom" hidden></span></button>
 <button type="button" role="tab" data-tab="income" aria-selected="false"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 7V5.5A1.5 1.5 0 0 0 17.5 4H5a2 2 0 0 0 0 4h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6"/><path d="M16.5 14h.01"/></svg>Откуда деньги</button>
 <button type="button" role="tab" data-tab="expenses" aria-selected="false"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2z"/><path d="M9 8h6M9 12h6M9 16h3"/></svg>Расходы</button>
 <button type="button" role="tab" data-tab="avans" aria-selected="false"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>Авансы и выдачи</button>
@@ -109,6 +110,7 @@
 <div class="card" id="checks">
 <div class="card-h"><div><h2>Что проверить</h2><p class="sub">Расчётный остаток = начало смены + приход наличными − расход. Сравнивается с тем, что записал кассир. Отдельно отмечаются строки, где одна сумма записана и наличными, и картой/QR, или наличные с пометкой «QR».</p></div></div>
 <ul class="issues" data-draw="issues" data-source="shifts"></ul>
+<p class="note"><button type="button" class="link" data-goto="anom">Все нестыковки →</button></p>
 </div>
 </div>
 
@@ -165,6 +167,38 @@
 <table data-source="rooms" data-row-key="date">
 <thead><tr><th data-field="date">День</th><th class="num" data-field="busy">Занято</th><th class="num" data-field="free">Свободно</th><th class="num" data-field="fix">Ремонт</th><th class="num" data-field="load">Загрузка</th><th class="num" data-field="pax">Гостей</th><th class="num" data-field="bf">Завтраков</th><th class="num" data-field="out">Выездов</th><th class="num" data-field="arr">Заездов</th><th class="num" data-field="errors">Ошибок</th></tr></thead>
 <tbody data-draw="rooms-days"></tbody>
+</table>
+</div>
+</div>
+</section>
+
+<section class="tab" id="tab-anom" role="tabpanel" hidden>
+<div class="card" id="anom-card">
+<div class="card-h"><div><h2>Нестыковки <span class="rday" data-draw="anom-period" data-source="anom"></span></h2><p class="sub">Всё, что не сходится в кассе и в сводке: недостачи и излишки, несходства в сменах, двойные записи, безнал без банка, крупные расходы, повторы оплат, ошибки в сводке по номерам. Обновляется вместе с данными, каждый час.</p></div>
+<div class="card-tools">
+<button type="button" class="btn" data-print-tab="anom" title="Печать нестыковок или сохранение в PDF"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9V3h12v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M6 14h12v7H6z"/></svg>Печать / PDF</button>
+<button type="button" class="btn" id="anom-xlsx" title="Скачать нестыковки файлом Excel"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/><path d="M9 13l4 5M13 13l-4 5"/></svg>Скачать Excel</button>
+</div></div>
+<div class="kpis rkpis" data-draw="anom-kpis" data-source="anom"></div>
+</div>
+
+<div class="card" id="anom-list">
+<div class="card-h"><div class="seg agroups" role="group" aria-label="Что показывать" data-draw="anom-groups" data-source="anom"></div>
+<label class="find"><span class="vh">Поиск по нестыковкам</span><input type="search" class="search" data-search="anom-rows" placeholder="Поиск: кассир, номер, сумма"><span class="cnt"></span></label></div>
+<div class="scroll">
+<table data-source="anom" data-row-key="id">
+<thead><tr><th data-field="level">Важность</th><th data-field="day">День</th><th data-field="key">Смена</th><th data-field="who">Кассир</th><th data-field="type">Что не так</th><th data-field="text">Подробно</th><th class="num" data-field="amount">Сумма, сом</th></tr></thead>
+<tbody data-draw="anom-rows"></tbody>
+</table>
+</div>
+</div>
+
+<div class="card" id="anom-people">
+<div class="card-h"><div><h2>По кассирам</h2><p class="sub">Смена засчитывается тому, кто её сдал.</p></div></div>
+<div class="scroll">
+<table data-source="anom" data-row-key="who">
+<thead><tr><th data-field="who">Кассир</th><th class="num" data-field="n">Нестыковок</th><th class="num" data-field="short_n">Смен с недостачей</th><th class="num" data-field="short">Недостача, сом</th><th class="num" data-field="surplus">Излишек, сом</th><th class="num" data-field="dbl">Двойные записи и повторы</th></tr></thead>
+<tbody data-draw="anom-people" data-source="anom"></tbody>
 </table>
 </div>
 </div>
