@@ -453,3 +453,21 @@ html,body{margin:0;padding:0}
 .kx .acc-sel{font:inherit;font-size:14px;font-weight:600;padding:8px 10px;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--ink)}
 .kx .acc-sum{margin:0;font-size:13.5px;color:var(--muted);line-height:1.45}
 .kx .acc-add{align-items:flex-start;justify-content:center;border-style:dashed}
+/* «Персонал»: подразделы */
+.kx .subnav{align-self:flex-start;flex-wrap:wrap;padding:5px;gap:4px;border-radius:14px}
+.kx .subnav button{width:auto;height:auto;padding:9px 14px;font:inherit;font-size:14px;font-weight:600;white-space:nowrap}
+@media(max-width:640px){.kx .subnav{align-self:stretch;display:grid;grid-template-columns:1fr 1fr}.kx .subnav button{padding:10px 8px;font-size:13.5px;white-space:normal}}
+/* Доступы: новый сотрудник */
+.kx .acc-new .acc-form{display:flex;flex-direction:column;gap:10px}
+.kx .acc-new .ph{font-weight:700;font-size:15.5px}
+.kx .acc-note small{color:var(--muted);font-size:12px}
+.kx .acc-new.acc-add{align-items:stretch}
+/* Журнал: сводка по людям */
+.kx .aud-people{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px;margin-bottom:14px}
+.kx .aud-p{font:inherit;text-align:left;color:var(--ink);background:var(--soft);border:1px solid transparent;border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:8px;cursor:pointer}
+.kx .aud-p:hover{border-color:var(--blue)}
+.kx .aud-p.on{border-color:var(--blue);background:var(--blue-s)}
+.kx .aud-p > div:first-child{display:flex;flex-direction:column;gap:2px}
+.kx .aud-p small{color:var(--muted);font-size:12px}
+.kx .aud-s{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:13px;color:var(--muted)}
+.kx .aud-s b{color:var(--ink);font-size:15px}

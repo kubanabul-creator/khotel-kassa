@@ -343,3 +343,8 @@ create or replace function private.has_perm(p text[]) returns boolean language s
      where a.email = lower(coalesce(auth.jwt() ->> 'email', ''))), false);
 $$;
 -- public.my_access(): свой email, подпись, роль, название роли и действующие разделы (для сайта).
+
+-- ===== Добавление сотрудников с сайта (09.12.2026) =====
+grant insert (email, note, role, perms) on public.allowed_emails to authenticated;
+create policy "owner insert" on public.allowed_emails for insert to authenticated with check ((select private.is_owner()) and role <> 'owner');
+-- public.log_event2(p_action, p_label): отметка в журнале от имени вошедшего (используется функцией staff-access).

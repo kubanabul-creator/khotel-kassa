@@ -35,7 +35,7 @@ const showTab = (id) => {
   document.querySelectorAll('.kx .week-only').forEach((e) => { e.hidden = id !== 'week'; });
   document.querySelectorAll('.kx .head .print-btn').forEach((e) => { e.hidden = ['rooms', 'anom', 'tabel', 'audit', 'access'].includes(id); });
   dash.setLink('tab-' + id);
-  const H1 = {rooms: 'Сводка по номерам', anom: 'Нестыковки', tabel: 'Табель', access: 'Доступы', audit: 'Журнал изменений'};
+  const H1 = {rooms: 'Сводка по номерам', anom: 'Нестыковки', tabel: 'Персонал', access: 'Доступы', audit: 'Журнал изменений'};
   const h1 = document.querySelector('#app .head h1'); if (h1) h1.textContent = H1[id] || 'Движение денег';
   const tb = document.querySelector('.kx .tabs [data-tab="' + id + '"]'), mc = document.getElementById('menu-cur');
   if (tb && mc) { const c = tb.cloneNode(true); c.querySelectorAll('.tbadge').forEach((x) => x.remove()); mc.textContent = c.textContent.trim(); }
@@ -1390,8 +1390,8 @@ if (staffAdd) staffAdd.onclick = async () => {
 };
 
 // Вкладка «Изменения» (только владелец)
-const AUD_TBL = {timesheet: 'Табель', staff: 'Штатное расписание', anom_status: 'Нестыковки', allowed_emails: 'Доступ', access_roles: 'Роли доступа', site: 'Вход на сайт'};
-const AUD_ACT = {INSERT: 'Добавил(а)', UPDATE: 'Изменил(а)', DELETE: 'Удалил(а)', 'Вход': 'Вошёл(ла) на сайт'};
+const AUD_TBL = {timesheet: 'Табель', staff: 'Штатное расписание', anom_status: 'Нестыковки', allowed_emails: 'Доступ', access_roles: 'Роли доступа', site: 'Сайт'};
+const AUD_ACT = {INSERT: 'Добавил(а)', UPDATE: 'Изменил(а)', DELETE: 'Удалил(а)', 'Вход': 'Вошёл(ла) на сайт', 'Выход': 'Вышел(ла) с сайта'};
 const AUD_F = {name: 'ФИО', full_name: 'ФИО', position: 'Должность', norm_hours: 'Норма, ч', advance: 'Аванс', note: 'Примечание', month: 'Месяц', days: 'Дни',
   rate_count: 'Ставок', shift_rate: 'Ставка за смену', salary: 'Оклад', schedule: 'График', hired: 'Дата приёма', phone: 'Телефон', status: 'Статус', key: 'Нестыковка',
   email: 'Логин', role: 'Роль', perms: 'Разделы'};
@@ -1406,6 +1406,7 @@ const audKeyText = () => {
 const audWhat = (r, km) => {
   if (r.tbl === 'anom_status') return km.get(r.label) || r.label || '';
   if (r.tbl === 'timesheet' && r.label) { const [n, mo] = r.label.split(' · '); return n + (mo ? ', ' + monLabel(mo) : ''); }
+  if (r.tbl === 'site' && r.label) return whoLogin(r.label.split(' · ')[0]) + (r.label.includes(' · ') ? ' · ' + r.label.split(' · ').slice(1).join(' · ') : '');
   return r.label || '';
 };
 const audChanges = (r) => {
@@ -1426,7 +1427,34 @@ const audFiltered = () => {
   return audRows.filter((r) => (!w || r.actor === w) && (!sct || r.tbl === sct)).map((r) => ({r, who: audWho(r.actor), what: audWhat(r, km), ch: audChanges(r)}))
     .filter((x) => !q || norm(x.who + ' ' + x.what + ' ' + x.ch + ' ' + (AUD_TBL[x.r.tbl] || '')).includes(q));
 };
+const audPeopleRender = () => {
+  const box = document.getElementById('audit-people'); if (!box) return;
+  box.replaceChildren();
+  const m = new Map();
+  audRows.forEach((r) => {
+    const x = m.get(r.actor) || {actor: r.actor, login: 0, add: 0, upd: 0, del: 0, last: null, lastAct: null};
+    if (r.action === 'Вход') { x.login++; if (!x.last) x.last = r.at; }
+    else if (r.action === 'INSERT' || /^Создал/.test(r.action)) x.add++;
+    else if (r.action === 'UPDATE' || /^Сменил/.test(r.action)) x.upd++;
+    else if (r.action === 'DELETE') x.del++;
+    if (!x.lastAct && r.action !== 'Вход' && r.action !== 'Выход') x.lastAct = r.at;
+    m.set(r.actor, x);
+  });
+  [...m.values()].filter((x) => x.actor !== 'система').forEach((x) => {
+    const c = document.createElement('button'); c.type = 'button'; c.className = 'aud-p';
+    c.onclick = () => { const sel = document.getElementById('audit-who'); if (sel) { sel.value = sel.value === x.actor ? '' : x.actor; audRender(); } };
+    const top = document.createElement('div'); top.append(person(audWho(x.actor)));
+    const p = audPeople.get(x.actor); const role = document.createElement('small'); role.textContent = p ? (ROLE_RU[p.role] || p.role || '') : ''; top.append(role);
+    const stats = document.createElement('div'); stats.className = 'aud-s';
+    [['входов', x.login], ['добавил(а)', x.add], ['изменил(а)', x.upd], ['удалил(а)', x.del]].forEach(([l, v]) => { const s1 = document.createElement('span'); const b1 = document.createElement('b'); b1.textContent = v; s1.append(b1, document.createTextNode(' ' + l)); stats.append(s1); });
+    const last = document.createElement('small'); last.textContent = 'Последний вход: ' + (x.last ? audWhen(x.last) : '—') + (x.lastAct ? ' · последнее действие: ' + audWhen(x.lastAct) : '');
+    c.append(top, stats, last);
+    const sel = document.getElementById('audit-who'); if (sel && sel.value === x.actor) c.classList.add('on');
+    box.append(c);
+  });
+};
 const audRender = () => {
+  audPeopleRender();
   const tb = document.getElementById('audit-rows'); if (!tb) return;
   tb.replaceChildren();
   const list = audFiltered();
@@ -1468,9 +1496,27 @@ if (ax) ax.onclick = () => {
     widths: [17, 22, 18, 18, 18, 34, 80]}]), 'Изменения K Hotel.xlsx');
 };
 
+// «Персонал»: подразделы
+let tabelSubCur = 'cal';
+try { tabelSubCur = localStorage.getItem('kx-tabel-sub') || 'cal'; } catch (e) {}
+const applyTabelSub = () => {
+  const full = window.kxCan ? window.kxCan.tabel : true;
+  if (!full) tabelSubCur = 'cal';
+  const nav = document.getElementById('tabel-sub'); if (nav) nav.hidden = !full;
+  document.querySelectorAll('#tab-tabel > .card[data-sub]').forEach((c) => { c.hidden = c.dataset.sub !== tabelSubCur; });
+  document.querySelectorAll('#tabel-sub [data-sub]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.sub === tabelSubCur)));
+};
+document.querySelectorAll('#tabel-sub [data-sub]').forEach((b) => b.addEventListener('click', () => {
+  tabelSubCur = b.dataset.sub; try { localStorage.setItem('kx-tabel-sub', tabelSubCur); } catch (e) {}
+  applyTabelSub(); window.kxRerender();
+}));
+applyTabelSub();
+window.addEventListener('beforeprint', () => document.querySelectorAll('#tab-tabel > .card[data-sub]').forEach((c) => { c.hidden = false; }));
+window.addEventListener('afterprint', applyTabelSub);
+
 // Вкладка «Доступы» (только владелец): роли с разделами и роль каждого сотрудника
 const SECTIONS = [['overview', 'Обзор'], ['rooms', 'Сводка'], ['anom', 'Нестыковки'], ['income', 'Откуда деньги'], ['expenses', 'Расходы'], ['avans', 'Авансы и выдачи'],
-  ['tabel', 'Табель полностью (отчёты, зарплата, штатное)'], ['tabel_cal', 'Табель: только календарь смен'], ['week', 'Неделя'], ['analytics', 'Аналитика']];
+  ['tabel', 'Персонал: всё (табель, зарплата, штатное)'], ['tabel_cal', 'Персонал: только календарь смен'], ['week', 'Неделя'], ['analytics', 'Аналитика']];
 const SECT_NAME = new Map(SECTIONS);
 let accRows = [], accRoles = [], accDirty = new Map(), accRoleDirty = new Map();
 const accState = () => {
@@ -1530,6 +1576,7 @@ const accRender = () => {
   // Сотрудники
   const h2 = document.createElement('h3'); h2.className = 'rh acc-sec'; h2.textContent = 'Сотрудники'; box.append(h2);
   const p2 = document.createElement('p'); p2.className = 'sub acc-sec'; p2.textContent = 'Выберите роль каждому. «Своя настройка» — отметить разделы для одного человека отдельно.'; box.append(p2);
+  box.append(accNewCard());
   accRows.forEach((u) => {
     const cur = accDirty.get(u.email) || {note: u.note || '', role: u.role, perms: u.perms || []};
     const card = document.createElement('div'); card.className = 'acc-person' + (accDirty.has(u.email) ? ' dirty' : '');
@@ -1570,6 +1617,19 @@ const accRender = () => {
       card.append(p);
     }
     const act = document.createElement('div'); act.className = 'acc-act';
+    if (u.email.endsWith('@kassa.khotel')) {
+      const pw = document.createElement('button'); pw.type = 'button'; pw.className = 'btn sm'; pw.textContent = 'Сменить пароль';
+      pw.onclick = () => openPop(pw, 'Новый пароль для «' + (u.note || whoLogin(u.email)) + '»', (pp) => {
+        const l = document.createElement('div'); l.className = 'pl'; l.textContent = 'Не короче 8 символов. Сообщите его сотруднику лично.'; pp.append(l);
+        const inp = popInput(pp, {type: 'password', ok: 'Сменить'}, async (v) => {
+          if (v.length < 8) { alert('Пароль должен быть не короче 8 символов.'); return; }
+          closePop();
+          try { await window.kxAccess.call({action: 'password', login: whoLogin(u.email), password: v}); alert('Пароль сменён.'); } catch (e) { fail(e); }
+        });
+        inp.autocomplete = 'new-password';
+      });
+      act.append(pw);
+    }
     const del = document.createElement('button'); del.type = 'button'; del.className = 'link danger'; del.textContent = 'Закрыть доступ';
     del.onclick = async () => {
       if (!confirm('Закрыть доступ для «' + (u.note || whoLogin(u.email)) + '»? Войти на сайт он(а) больше не сможет. Вернуть доступ можно командой users.py.')) return;
@@ -1578,6 +1638,50 @@ const accRender = () => {
     act.append(del); card.append(act);
     box.append(card);
   });
+};
+// Новый сотрудник: имя, логин, пароль, роль
+let accNewOpen = false;
+const accNewCard = () => {
+  const card = document.createElement('div'); card.className = 'acc-person acc-new';
+  if (!accNewOpen) {
+    card.classList.add('acc-add');
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'btn primary'; b.textContent = '+ Добавить сотрудника';
+    b.onclick = () => { accNewOpen = true; accRender(); const f = document.querySelector('.acc-new input'); if (f) f.focus(); };
+    card.append(b); return card;
+  }
+  const f = document.createElement('form'); f.className = 'acc-form'; f.autocomplete = 'off';
+  const field = (label, el, hint) => { const l = document.createElement('label'); l.className = 'acc-note'; const sp = document.createElement('span'); sp.textContent = label; l.append(sp, el); if (hint) { const sm = document.createElement('small'); sm.textContent = hint; l.append(sm); } f.append(l); return el; };
+  const inp = (type, ph) => { const i = document.createElement('input'); i.type = type; i.placeholder = ph || ''; i.required = true; return i; };
+  const h = document.createElement('div'); h.className = 'ph'; h.textContent = 'Новый сотрудник'; f.append(h);
+  const nm = field('Имя и должность', inp('text', 'например, Айгуль, старшая горничная'));
+  const lg = field('Логин для входа', inp('text', 'например, aigul'), 'Латинские буквы и цифры, 3–32 символа');
+  lg.autocapitalize = 'none'; lg.spellcheck = false;
+  const pw = field('Пароль', inp('password', 'не короче 8 символов'), 'Пароль хранится только в зашифрованном виде; сообщите его сотруднику лично');
+  pw.autocomplete = 'new-password'; pw.minLength = 8;
+  const sel = document.createElement('select'); sel.className = 'acc-sel';
+  accRoles.forEach((r, i) => { const o = document.createElement('option'); o.value = r.key; o.textContent = roleCur(r).name; if (r.key === 'reception' || (!accRoles.some((x) => x.key === 'reception') && i === 0)) o.selected = true; sel.append(o); });
+  const oc = document.createElement('option'); oc.value = 'custom'; oc.textContent = 'Своя настройка'; sel.append(oc);
+  field('Роль', sel);
+  const act = document.createElement('div'); act.className = 'acc-act';
+  const ok = document.createElement('button'); ok.type = 'submit'; ok.className = 'btn primary'; ok.textContent = 'Создать';
+  const cancel = document.createElement('button'); cancel.type = 'button'; cancel.className = 'btn'; cancel.textContent = 'Отмена';
+  cancel.onclick = () => { accNewOpen = false; accRender(); };
+  act.append(ok, cancel); f.append(act);
+  f.onsubmit = async (e) => {
+    e.preventDefault();
+    const login = lg.value.trim().toLowerCase();
+    if (!/^[a-z0-9][a-z0-9._-]{2,31}$/.test(login)) { alert('Логин: 3–32 символа, латинские буквы, цифры, точка, дефис или подчёркивание.'); return; }
+    if (pw.value.length < 8) { alert('Пароль должен быть не короче 8 символов.'); return; }
+    ok.disabled = true; ok.textContent = 'Создаём…';
+    try {
+      await window.kxAccess.call({action: 'create', login, password: pw.value, note: nm.value.trim(), role: sel.value});
+      pw.value = ''; accNewOpen = false;
+      await accLoad();
+      alert('Готово. Логин «' + login + '» создан. Сотрудник входит на сайт с этим логином и паролем.');
+    } catch (err) { fail(err); ok.disabled = false; ok.textContent = 'Создать'; }
+  };
+  card.append(f);
+  return card;
 };
 const accLoad = async () => {
   if (!window.kxAccess) return;

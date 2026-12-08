@@ -104,7 +104,17 @@
     save: (email, patch) => one(sb.from('allowed_emails').update(patch).eq('email', email).select().single()),
     saveRole: (key, patch) => one(sb.from('access_roles').update(patch).eq('key', key).select().single()),
     addRole: (row) => one(sb.from('access_roles').insert(row).select().single()),
-    remove: (email) => one(sb.from('allowed_emails').delete().eq('email', email))
+    remove: (email) => one(sb.from('allowed_emails').delete().eq('email', email)),
+    // Логины создаёт серверная функция (пароль вводит владелец; в базе хранится только хеш)
+    call: async (body) => {
+      const {data, error} = await sb.functions.invoke('staff-access', {body});
+      if (error) {
+        let m = error.message;
+        try { const j = await error.context.json(); if (j && j.error) m = j.error; } catch (e) {}
+        throw new Error(m);
+      }
+      return data;
+    }
   };
   window.kxAudit = {
     page: (before, n) => { let q = sb.from('audit_log').select('*').order('id', {ascending: false}).limit(n || 300); if (before) q = q.lt('id', before); return one(q); },
@@ -206,6 +216,7 @@
 
   $('logout').addEventListener('click', async () => {
     try { sessionStorage.removeItem('kx-logged'); } catch (e) {}
+    try { await sb.rpc('log_event', {p_action: 'Выход'}); } catch (e) {}
     await sb.auth.signOut();
     location.replace(location.pathname);
   });
