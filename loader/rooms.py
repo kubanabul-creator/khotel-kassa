@@ -64,6 +64,7 @@ def fetch(s, sheet_id):
 def parse(days):
     rows = []
     for title, day, values in days:
+        head = _date(values[0][0]) if values and values[0] else None  # дата, вписанная вверху листа
         for i, row in enumerate(values, 1):
             row = list(row) + [""] * (10 - len(row))
             num = str(row[0]).strip()
@@ -86,7 +87,7 @@ def parse(days):
                 "check_out": out.isoformat() if guest and out else None,
                 "pax": _int(row[4]) if guest else None,
                 "breakfast": bool(guest and note and "завтрак" in note.lower()),
-                "note": note, "row_no": i,
+                "note": note, "row_no": i, "head_date": head.isoformat() if head else None,
                 "arr_guest": _txt(row[6]),
                 "arr_in": _date(row[7]).isoformat() if _txt(row[6]) and _date(row[7]) else None,
                 "arr_out": _date(row[8]).isoformat() if _txt(row[6]) and _date(row[8]) else None,

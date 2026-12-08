@@ -403,4 +403,53 @@ dash.calc('incsum', {
     return [{total, count: list.length, avg: list.length ? total / list.length : 0, last: last ? last.day : null}];
   }
 });
+
+// Вкладка «Сводка»: ошибки в ежедневной сводке по номерам
+window.kxToday = () => { const t = new Date(); return t.getFullYear() + '-' + String(t.getMonth() + 1).padStart(2, '0') + '-' + String(t.getDate()).padStart(2, '0'); };
+dash.calc('roomerr', {
+  title: 'Ошибки в сводке по номерам',
+  description: 'Что в ежедневной сводке не сходится: даты заезда и выезда, отметка «с/о», число гостей, заезд в занятый номер, дата вверху листа, нет листа на сегодня.',
+  inputs: ['rooms'],
+  fn: (rooms) => {
+    const dm = (iso) => iso ? iso.slice(8, 10) + '.' + iso.slice(5, 7) : '';
+    const dmy = (iso) => iso ? dm(iso) + '.' + iso.slice(0, 4) : '';
+    const CO = /[сc]\s*\/\s*[оo]/i;
+    const out = [];
+    const add = (date, rs, level, text) => out.push({id: date + '|' + out.length, date, rooms: rs, level, text});
+    const days = [...new Set(rooms.map((r) => r.date))].sort();
+    const today = window.kxToday();
+    if (days.length && today >= days[0] && !days.includes(today)) add(today, [], 'error', 'Листа сводки на сегодня (' + dmy(today) + ') нет. Ресепшен заполняет его каждое утро.');
+    days.forEach((day) => {
+      const rows = rooms.filter((r) => r.date === day);
+      const h = rows.find((r) => r.head_date);
+      if (h && h.head_date !== day) add(day, [], 'check', 'Вверху листа стоит дата ' + dmy(h.head_date) + ', а лист за ' + dmy(day) + '. Похоже, лист скопировали и не поменяли дату.');
+      const names = new Map();
+      rows.forEach((r) => {
+        const co = !!(r.note && CO.test(r.note));
+        if (r.guest) {
+          if (!r.check_in || !r.check_out) add(day, [r.room], 'error', 'Не указана дата ' + (!r.check_in && !r.check_out ? 'заезда и выезда' : !r.check_in ? 'заезда' : 'выезда') + '.');
+          if (r.check_in && r.check_out && r.check_in > r.check_out) add(day, [r.room], 'error', 'Дата заезда ' + dm(r.check_in) + ' позже даты выезда ' + dm(r.check_out) + '.');
+          else {
+            if (r.check_in && r.check_in > day) add(day, [r.room], 'error', 'Гость записан в номер, но заезд только ' + dm(r.check_in) + '.');
+            if (r.check_out && r.check_out < day) add(day, [r.room], 'error', 'Дата выезда ' + dm(r.check_out) + ' уже прошла, а гость всё ещё в сводке.');
+          }
+          if (co && r.check_out && r.check_out > day) add(day, [r.room], 'check', 'Стоит отметка выезда «с/о», а дата выезда ' + dm(r.check_out) + '.');
+          if (!co && r.check_out === day) add(day, [r.room], 'check', 'Выезд сегодня, но нет отметки «с/о».');
+          if (!r.pax) add(day, [r.room], 'check', 'Не указано, сколько гостей (PAX).');
+          const k = r.guest.toLowerCase().replace(/\s+/g, ' ').trim();
+          names.set(k, [...(names.get(k) || []), r.room]);
+        }
+        if (r.arr_guest) {
+          if (!r.arr_in || !r.arr_out) add(day, [r.room], 'error', 'У заезжающего гостя не указаны даты заезда и выезда.');
+          else if (r.arr_in !== day) add(day, [r.room], 'check', 'Заезд записан на ' + dm(r.arr_in) + ', а лист за ' + dm(day) + '.');
+          if (r.status === 'Ремонт') add(day, [r.room], 'error', 'Номер на ремонте, а в него записан заезд.');
+          else if (r.guest && r.status === 'Занят') add(day, [r.room], 'error', 'В номер записан заезд, а прежний гость живёт до ' + (dm(r.check_out) || '?') + ' и выезд не отмечен.');
+          if (!r.arr_pax) add(day, [r.room], 'check', 'У заезжающего не указано, сколько гостей.');
+        }
+      });
+      names.forEach((rs) => { if (rs.length > 1) add(day, rs, 'check', 'Один и тот же гость записан в номерах ' + rs.join(' и ') + '. Проверьте, не ошибка ли.'); });
+    });
+    return out;
+  }
+});
 }

@@ -226,3 +226,14 @@ html,body{margin:0;padding:0}
 .kx .room .ra{color:var(--violet);font-weight:600;border-top:1px dashed var(--line);padding-top:4px;margin-top:2px}
 .kx .room.has-arr{box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--violet) 40%,transparent)}
 .kx #rooms-card .card-h{align-items:flex-start;gap:12px;flex-wrap:wrap}
+.kx .rh{font-size:15px;font-weight:700;margin:22px 0 10px}
+.kx .rh span{color:var(--red)}
+.kx .issues li.err::before{background:var(--red)}
+.kx .issues li.more{grid-template-columns:minmax(0,1fr)}
+.kx .issues li.more::before{display:none}
+.kx .rerr li{grid-template-columns:9px 5.6em minmax(0,1fr)}
+.kx .room.has-err{border-color:var(--red);box-shadow:inset 0 0 0 1px var(--red)}
+.kx .room.has-chk{border-color:color-mix(in srgb,var(--orange) 70%,var(--line))}
+.kx .room .re{color:var(--red);font-size:12px;font-weight:600;line-height:1.35}
+.kx .room.has-chk .re{color:var(--orange)}
+.kx #rooms-today{margin-bottom:0}

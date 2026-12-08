@@ -542,9 +542,44 @@ const roomsTotals = (rows) => {
 const roomsPick = document.getElementById('rooms-pick');
 if (roomsPick) roomsPick.addEventListener('change', () => { roomsDay = roomsPick.value; window.kxRerender(); });
 
-live('rooms-stats', (el) => {
+const roomsStatsInto = (el, day) => {
   const d = dash.data('rooms');
   el.replaceChildren();
+  if (d.status !== 'ok') { el.textContent = d.status === 'error' ? 'Не удалось загрузить сводку.' : '—'; return; }
+  if (!day) { el.textContent = 'В таблице сводки пока нет листов.'; return; }
+  const t = roomsTotals(roomsOf(day));
+  [['Загрузка', pct(t.load), t.busy + ' из ' + (t.busy + t.free) + ' номеров'], ['Гостей', fmt(t.pax), 'проживают'],
+   ['Свободно', fmt(t.free), t.fix ? 'и ' + t.fix + ' на ремонте' : 'номеров'], ['Завтраков', fmt(t.bf), 'по числу гостей'],
+   ['Выезжают', fmt(t.out), 'в этот день'], ['Заезжают', fmt(t.arr), 'в этот день']].forEach(([l, v, sub]) => {
+    const st = document.createElement('div'); st.className = 'stat';
+    const a = document.createElement('div'); a.className = 'l'; a.textContent = l;
+    const b = document.createElement('div'); b.className = 'v'; b.textContent = v;
+    const c = document.createElement('div'); c.className = 's'; c.textContent = sub;
+    st.append(a, b, c); el.append(st);
+  });
+};
+const roomErrs = (day) => { const e = dash.data('roomerr'); return e.status === 'ok' ? e.data.filter((x) => x.date === day) : null; };
+const roomErrList = (el, day, max) => {
+  el.replaceChildren();
+  const list = roomErrs(day);
+  if (!list) { el.textContent = '—'; return; }
+  if (!list.length) { const li = document.createElement('li'); li.className = 'ok'; li.textContent = 'В сводке за ' + isoDM(day) + ' ошибок не найдено.'; el.append(li); return; }
+  const sorted = list.slice().sort((a, b) => (a.level === 'error' ? 0 : 1) - (b.level === 'error' ? 0 : 1));
+  sorted.slice(0, max || sorted.length).forEach((x) => {
+    const li = document.createElement('li'); if (x.level === 'error') li.className = 'err';
+    const k = document.createElement('span'); k.className = 'k'; k.textContent = x.rooms.length ? x.rooms.join(', ') : 'Лист';
+    const t = document.createElement('span'); t.textContent = x.text;
+    li.append(k, t); el.append(li);
+  });
+  if (max && sorted.length > max) {
+    const li = document.createElement('li'); li.className = 'more';
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'link';
+    b.textContent = 'Ещё ' + (sorted.length - max) + ' — на вкладке «Сводка» →'; b.onclick = () => window.kxShowTab('rooms');
+    li.append(b); el.append(li);
+  }
+};
+
+live('rooms-stats', (el) => {
   if (roomsPick) {
     const days = roomsDays(), sel = roomsSel();
     roomsPick.replaceChildren(...days.slice().reverse().map((x) => {
@@ -552,20 +587,19 @@ live('rooms-stats', (el) => {
       o.textContent = isoDM(x) + '.' + x.slice(0, 4) + ', ' + WD[new Date(x + 'T00:00:00Z').getUTCDay()]; o.selected = x === sel; return o;
     }));
   }
-  if (d.status !== 'ok') { el.textContent = failText(d); return; }
-  const day = roomsSel();
-  if (!day) { el.textContent = 'В таблице сводки пока нет листов.'; return; }
-  const t = roomsTotals(roomsOf(day));
-  [['Загрузка', pct(t.load), t.busy + ' из ' + (t.busy + t.free) + ' номеров'], ['Гостей', fmt(t.pax), 'проживают'],
-   ['Свободно', fmt(t.free), t.fix ? 'и ' + t.fix + ' на ремонте' : 'номеров'], ['Завтраков', fmt(t.bf), 'по числу гостей'],
-   ['Выезжают', fmt(t.out), 'сегодня'], ['Заезжают', fmt(t.arr), 'сегодня']].forEach(([l, v, sub]) => {
-    const st = document.createElement('div'); st.className = 'stat';
-    const a = document.createElement('div'); a.className = 'l'; a.textContent = l;
-    const b = document.createElement('div'); b.className = 'v'; b.textContent = v;
-    const c = document.createElement('div'); c.className = 's'; c.textContent = sub;
-    st.append(a, b, c); el.append(st);
-  });
+  roomsStatsInto(el, roomsSel());
 });
+live('rooms-err', (el) => roomErrList(el, roomsSel()));
+live('rooms-err-n', (el) => {
+  const list = roomErrs(roomsSel());
+  el.textContent = list && list.length ? '(' + list.length + ')' : '';
+});
+
+// На «Обзоре»: день из выбранного периода, если по нему есть сводка, иначе сегодня
+const ovRoomsDay = () => { const p = dash.params().day; return p && roomsDays().includes(p) ? p : roomsSel(); };
+live('rt-day', (el) => { const d = ovRoomsDay(); el.textContent = d ? isoDM(d) + ', ' + WD[new Date(d + 'T00:00:00Z').getUTCDay()] : '—'; });
+live('rooms-stats-ov', (el) => roomsStatsInto(el, ovRoomsDay()));
+live('rooms-err-ov', (el) => roomErrList(el, ovRoomsDay(), 5));
 
 const ST_CLASS = {'Занят': 'rs-busy', 'Выезд': 'rs-out', 'Свободен': 'rs-free', 'Ремонт': 'rs-fix'};
 live('rooms-grid', (el) => {
@@ -573,6 +607,7 @@ live('rooms-grid', (el) => {
   const d = dash.data('rooms');
   if (d.status !== 'ok') return;
   const rows = roomsOf(roomsSel());
+  const errs = roomErrs(roomsSel()) || [];
   [...new Set(rows.map((r) => r.floor))].sort().forEach((fl) => {
     const h = document.createElement('div'); h.className = 'floor-h'; h.textContent = fl + ' этаж';
     const g = document.createElement('div'); g.className = 'rgrid';
@@ -590,6 +625,13 @@ live('rooms-grid', (el) => {
         c.append(info);
       } else if (r.note && r.status !== 'Ремонт') {
         const info = document.createElement('div'); info.className = 'ri'; info.textContent = r.note; c.append(info);
+      }
+      const re = errs.filter((x) => x.rooms.includes(r.room));
+      if (re.length) {
+        c.classList.add(re.some((x) => x.level === 'error') ? 'has-err' : 'has-chk');
+        const w = document.createElement('div'); w.className = 're'; w.textContent = '⚠ ' + re[0].text + (re.length > 1 ? ' (и ещё ' + (re.length - 1) + ')' : '');
+        w.title = re.map((x) => x.text).join('\n');
+        c.append(w);
       }
       if (r.arr_guest) {
         const a = document.createElement('div'); a.className = 'ra';
@@ -626,6 +668,7 @@ live('rooms-days', (tb) => {
     td(tr, isoDM(day) + ', ' + WD[new Date(day + 'T00:00:00Z').getUTCDay()], 'lbl');
     td(tr, t.busy, 'num'); td(tr, t.free, 'num'); td(tr, t.fix, 'num'); td(tr, pct(t.load), 'txtnum');
     td(tr, t.pax, 'num'); td(tr, t.bf, 'num'); td(tr, t.out, 'num'); td(tr, t.arr, 'num');
+    const ne = (roomErrs(day) || []).length; const ce = td(tr, ne, 'num'); if (ne) ce.classList.add('down');
     tr.style.cursor = 'pointer';
     tr.onclick = () => { roomsDay = day; window.kxRerender(); document.getElementById('rooms-card').scrollIntoView({behavior: 'smooth', block: 'start'}); };
     tb.append(tr);

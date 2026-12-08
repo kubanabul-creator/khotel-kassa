@@ -36,7 +36,7 @@
 <div class="brand"><span class="logo"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 21V5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v16"/><path d="M2 21h20M9 7h1M14 7h1M9 11h1M14 11h1M10 21v-4h4v4"/></svg></span><div><b>K Hotel</b><small>Касса ресепшена</small></div></div>
 <nav class="tabs" role="tablist" aria-label="Разделы отчёта">
 <button type="button" role="tab" data-tab="overview" aria-selected="true"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>Обзор</button>
-<button type="button" role="tab" data-tab="rooms" aria-selected="false"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21V8l9-5 9 5v13"/><path d="M9 21v-6h6v6"/><path d="M3 21h18"/></svg>Номера</button>
+<button type="button" role="tab" data-tab="rooms" aria-selected="false"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21V8l9-5 9 5v13"/><path d="M9 21v-6h6v6"/><path d="M3 21h18"/></svg>Сводка</button>
 <button type="button" role="tab" data-tab="income" aria-selected="false"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 7V5.5A1.5 1.5 0 0 0 17.5 4H5a2 2 0 0 0 0 4h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6"/><path d="M16.5 14h.01"/></svg>Откуда деньги</button>
 <button type="button" role="tab" data-tab="expenses" aria-selected="false"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2z"/><path d="M9 8h6M9 12h6M9 16h3"/></svg>Расходы</button>
 <button type="button" role="tab" data-tab="avans" aria-selected="false"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>Авансы и выдачи</button>
@@ -79,6 +79,13 @@
 <div class="card kpi" id="kpi-exp"><span class="ic orange"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7l6 6 4-4 8 8"/><path d="M14 17h7v-7"/></svg></span><div><div class="l">Расходы из кассы, сом</div><div class="v dash-skeleton" data-draw="k-exp" data-source="kpi" data-field="expense" data-row="0">—</div><div class="s" data-draw="k-exp-d"></div></div></div>
 <div class="card kpi" id="kpi-close"><span class="ic sky"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="15" rx="2.5"/><circle cx="12" cy="11.5" r="3"/><path d="M12 8.5v-1M7 19v2M17 19v2"/></svg></span><div><div class="l">Наличные в кассе, сом</div><div class="v dash-skeleton" data-draw="k-close" data-source="kpi" data-field="close" data-row="0">—</div><div class="s" data-draw="k-close-d"></div></div></div>
 <div class="card kpi" id="kpi-usd"><span class="ic amber"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v20"/><path d="M17 6.5C16.2 5 14.4 4 12 4 9.2 4 7.5 5.4 7.5 7.5c0 4.5 9.5 2.5 9.5 7.5 0 2.1-2 3.5-5 3.5-2.6 0-4.5-1-5.5-2.8"/></svg></span><div><div class="l">Доллары в кассе, USD</div><div class="v dash-skeleton" data-draw="k-usd" data-source="kpi" data-field="usd_close" data-row="0">—</div><div class="s" data-draw="k-usd-d"></div></div></div>
+</div>
+
+<div class="card" id="rooms-today">
+<div class="card-h"><div><h2>Сводка по номерам на <span data-draw="rt-day" data-source="rooms">—</span></h2><p class="sub">Из ежедневной сводки, которую ресепшен заполняет утром.</p></div><button type="button" class="link" data-goto="rooms">Подробно →</button></div>
+<div class="stats rstats" data-draw="rooms-stats-ov" data-source="rooms"></div>
+<h3 class="rh">Ошибки в сводке</h3>
+<ul class="issues rerr" data-draw="rooms-err-ov" data-source="roomerr"></ul>
 </div>
 
 <div class="row r21">
@@ -131,6 +138,9 @@
 <div class="card-h"><div><h2>Сводка по номерам</h2><p class="sub">Из таблицы «Сводка», которую ресепшен заполняет каждое утро. Отдельный лист на каждый день.</p></div>
 <label class="pick" for="rooms-pick"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2.5"/><path d="M3 10h18M8 3v4M16 3v4"/></svg><span class="vh">День сводки</span><select id="rooms-pick" class="dash-select"></select></label></div>
 <div class="stats rstats" data-draw="rooms-stats" data-source="rooms"></div>
+<h3 class="rh">Ошибки в сводке <span data-draw="rooms-err-n" data-source="roomerr"></span></h3>
+<ul class="issues rerr" data-draw="rooms-err" data-source="roomerr"></ul>
+<h3 class="rh">Номера</h3>
 <div class="legend rlegend"><span><i class="rs-busy"></i>Занят</span><span><i class="rs-out"></i>Выезд сегодня</span><span><i class="rs-free"></i>Свободен</span><span><i class="rs-fix"></i>Ремонт</span><span><i class="rs-arr"></i>Заезд</span></div>
 <div data-draw="rooms-grid" data-source="rooms"></div>
 </div>
@@ -149,7 +159,7 @@
 <div class="card-h"><div><h2>По дням</h2><p class="sub">Загрузка — доля занятых номеров (вместе с выезжающими сегодня) без номеров на ремонте.</p></div></div>
 <div class="scroll">
 <table data-source="rooms" data-row-key="date">
-<thead><tr><th data-field="date">День</th><th class="num" data-field="busy">Занято</th><th class="num" data-field="free">Свободно</th><th class="num" data-field="fix">Ремонт</th><th class="num" data-field="load">Загрузка</th><th class="num" data-field="pax">Гостей</th><th class="num" data-field="bf">Завтраков</th><th class="num" data-field="out">Выездов</th><th class="num" data-field="arr">Заездов</th></tr></thead>
+<thead><tr><th data-field="date">День</th><th class="num" data-field="busy">Занято</th><th class="num" data-field="free">Свободно</th><th class="num" data-field="fix">Ремонт</th><th class="num" data-field="load">Загрузка</th><th class="num" data-field="pax">Гостей</th><th class="num" data-field="bf">Завтраков</th><th class="num" data-field="out">Выездов</th><th class="num" data-field="arr">Заездов</th><th class="num" data-field="errors">Ошибок</th></tr></thead>
 <tbody data-draw="rooms-days"></tbody>
 </table>
 </div>

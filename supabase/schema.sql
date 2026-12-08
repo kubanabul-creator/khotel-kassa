@@ -148,6 +148,7 @@ create table if not exists public.rooms_daily (
   arr_out    date,
   arr_pax    smallint,
   row_no     smallint,
+  head_date  date,                      -- дата, вписанная вверху листа (для проверки)
   loaded_at  timestamptz not null default now()
 );
 create index if not exists rooms_daily_date on public.rooms_daily (date);
