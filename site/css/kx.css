@@ -299,3 +299,4 @@ html,body{margin:0;padding:0}
 .kx .tcal td.num{padding-left:10px;font-weight:700}
 .kx tr.sel td{background:var(--blue-s)}
 @media print{.kx .tcal td.cc{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+/* табель */
