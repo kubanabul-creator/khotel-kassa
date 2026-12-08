@@ -483,6 +483,8 @@ def main():
     ap = argparse.ArgumentParser(description="Загрузка кассы K Hotel из Google-таблицы в Supabase")
     ap.add_argument("--dry-run", action="store_true", help="только разобрать таблицу, в Supabase ничего не писать")
     ap.add_argument("--from-json", help="разобрать сохранённый ответ Google API вместо запроса (для проверки)")
+    ap.add_argument("--tabel-import", action="store_true",
+                    help="ПЕРЕЗАПИСАТЬ табель на сайте данными из Google-таблицы «ТАБЕЛЬ» (правки на сайте пропадут)")
     ap.add_argument("--dump", help="сохранить ответы Google API в этот файл (для проверки, НЕ в папку репозитория)")
     args = ap.parse_args()
     load_env()
@@ -539,7 +541,9 @@ def main():
 
     if sa:
         load_rooms(db, sa, now)
-        load_tabel(db, sa, now)
+        # Табель с 09.12.2026 ведётся на сайте; из Google-таблицы — только разовый перенос флагом --tabel-import
+        if args.tabel_import:
+            load_tabel(db, sa, now)
 
 
 def load_tabel(db, sa, now):
