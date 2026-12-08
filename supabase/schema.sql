@@ -155,3 +155,30 @@ create index if not exists rooms_daily_date on public.rooms_daily (date);
 alter table public.rooms_daily enable row level security;
 create policy "allowed read" on public.rooms_daily for select to authenticated using ((select private.is_allowed()));
 revoke insert, update, delete, truncate on public.rooms_daily from anon, authenticated;
+
+-- Статусы нестыковок: меняют сотрудники со входом (вкладка «Нестыковки»).
+-- Кто и когда поменял, ставит база сама (триггер), подделать нельзя.
+create table if not exists public.anom_status (
+  key        text primary key,          -- постоянный ключ нестыковки из отчёта
+  status     text not null check (status in ('Проверено', 'В проверке', 'Подтверждено', 'Не подтверждено', '')),
+  updated_by text,
+  updated_at timestamptz not null default now()
+);
+alter table public.anom_status enable row level security;
+revoke all on public.anom_status from anon, authenticated;
+grant select, insert, update on public.anom_status to authenticated;
+create policy "allowed read" on public.anom_status for select to authenticated using ((select private.is_allowed()));
+create policy "allowed insert" on public.anom_status for insert to authenticated with check ((select private.is_allowed()));
+create policy "allowed update" on public.anom_status for update to authenticated using ((select private.is_allowed())) with check ((select private.is_allowed()));
+
+create or replace function private.stamp_anom_status()
+returns trigger language plpgsql security definer set search_path = '' as $$
+begin
+  new.updated_by := lower(coalesce(auth.jwt() ->> 'email', 'service'));
+  new.updated_at := now();
+  return new;
+end;
+$$;
+revoke all on function private.stamp_anom_status() from public, anon, authenticated;
+create trigger stamp_anom_status before insert or update on public.anom_status
+  for each row execute function private.stamp_anom_status();

@@ -741,24 +741,32 @@ const anomAll = () => {
   if (e.status === 'ok') {
     const today = window.kxToday(), last = dates[dates.length - 1];
     e.data.filter((x) => x.date <= today && (sel.includes(x.date) || (sel.includes(last) && x.date > last))).forEach((x) => list.push({
-      id: 'r' + x.id, date: x.date, day: isoDM(x.date), key: x.rooms.length ? '№ ' + x.rooms.join(', ') : 'Лист сводки', who: '',
+      id: 'r' + x.id, k: 'Z|' + x.date + '|' + x.rooms.join(',') + '|' + x.text.slice(0, 40), date: x.date, day: isoDM(x.date), key: x.rooms.length ? '№ ' + x.rooms.join(', ') : 'Лист сводки', who: '',
       group: 'Сводка', type: x.level === 'error' ? 'Ошибка в сводке' : 'Проверить сводку', level: x.level, amount: null, text: x.text}));
   }
   const rank = {error: 0, check: 1, info: 2};
   return list.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : rank[a.level] - rank[b.level]));
 };
+const STATUSES = ['Проверено', 'В проверке', 'Подтверждено', 'Не подтверждено'];
+const ST_CLS = {'Проверено': 'ok', 'В проверке': 'warn', 'Подтверждено': 'bad', 'Не подтверждено': 'info'};
+let anomStatus = 'Все';
+const statusMap = () => { const d = dash.data('astatus'); return new Map(d.status === 'ok' ? d.data.map((r) => [r.key, r]) : []); };
+const stOf = (x, m) => { const r = m.get(x.k); return r && r.status ? r.status : ''; };
+const isOpen = (x, m) => { const st = stOf(x, m); return !st || st === 'В проверке'; };
 live('anom-badge', (el) => {
-  const l = anomAll();
-  const n = l ? l.filter((x) => x.level !== 'info').length : 0;
+  const l = anomAll(), m = statusMap();
+  const n = l ? l.filter((x) => x.level !== 'info' && isOpen(x, m)).length : 0;
   el.hidden = !n; el.textContent = n > 99 ? '99+' : String(n);
-  el.classList.toggle('bad', !!l && l.some((x) => x.level === 'error'));
+  el.classList.toggle('bad', !!l && l.some((x) => x.level === 'error' && isOpen(x, m)));
 });
 live('anom-period', (el) => { const d = dash.data('daily'); el.textContent = d.status === 'ok' ? periodLabel() : ''; });
 live('anom-kpis', (el) => {
   el.replaceChildren();
   const l = anomAll();
   if (!l) { el.textContent = '—'; return; }
+  const m = statusMap();
   const real = l.filter((x) => x.level !== 'info');
+  const open = real.filter((x) => isOpen(x, m)).length;
   const sum = (t) => l.filter((x) => x.type === t).reduce((a, x) => a + (+x.amount || 0), 0);
   const cnt = (f) => l.filter(f).length;
   const I = {
@@ -769,7 +777,7 @@ live('anom-kpis', (el) => {
     bank: '<rect x="2" y="5" width="20" height="14" rx="2.5"/><path d="M2 10h20M6 15h4"/>',
     rooms: '<path d="M3 21V8l9-5 9 5v13"/><path d="M9 21v-6h6v6"/>'
   };
-  [['all', real.some((x) => x.level === 'error') ? 'orange' : 'green', 'Всего нестыковок', fmt(real.length), cnt((x) => x.level === 'error') + ' серьёзных'],
+  [['all', real.some((x) => x.level === 'error') ? 'orange' : 'green', 'Всего нестыковок', fmt(real.length), open ? 'не разобрано ' + open + ', серьёзных ' + cnt((x) => x.level === 'error') : 'все разобраны'],
    ['short', 'orange', 'Недостачи, сом', fmt(sum('Недостача')), cnt((x) => x.type === 'Недостача') + ' смен'],
    ['plus', 'sky', 'Излишки, сом', fmt(sum('Излишек')), cnt((x) => x.type === 'Излишек') + ' смен'],
    ['dbl', 'violet', 'Двойные записи', fmt(cnt((x) => x.type === 'Двойная запись' || x.type === 'Возможный повтор' || x.type === 'Наличные или QR?')), 'и возможные повторы'],
@@ -796,18 +804,56 @@ live('anom-groups', (el) => {
     el.append(b);
   });
 });
+live('anom-sfilter', (el) => {
+  el.replaceChildren();
+  const l = (anomAll() || []).filter((x) => anomGroup === 'Все' || x.group === anomGroup), m = statusMap();
+  ['Все', 'Не разобрано', ...STATUSES].forEach((g) => {
+    const n = g === 'Все' ? l.length : g === 'Не разобрано' ? l.filter((x) => !stOf(x, m)).length : l.filter((x) => stOf(x, m) === g).length;
+    const b = document.createElement('button'); b.type = 'button';
+    b.textContent = g + ' ' + n; b.setAttribute('aria-pressed', String(g === anomStatus));
+    b.onclick = () => { anomStatus = g; window.kxRerender(); };
+    el.append(b);
+  });
+});
+const stamp2 = (iso) => { const d = new Date(iso); const p = (n) => String(n).padStart(2, '0'); return p(d.getDate()) + '.' + p(d.getMonth() + 1) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes()); };
+const whoLogin = (e) => String(e || '').replace(/@kassa\.khotel$/, '');
+const statusCell = (tr, x, m) => {
+  const c = document.createElement('td'); c.className = 'stcell';
+  const sel = document.createElement('select'); sel.className = 'stsel';
+  sel.setAttribute('aria-label', 'Статус нестыковки');
+  const cur = stOf(x, m), rec = m.get(x.k);
+  [['', 'Не разобрано'], ...STATUSES.map((v) => [v, v])].forEach(([v, t]) => {
+    const o = document.createElement('option'); o.value = v; o.textContent = t; o.selected = v === cur; sel.append(o);
+  });
+  sel.dataset.st = ST_CLS[cur] || 'none';
+  if (rec && rec.status) sel.title = rec.status + ': ' + whoLogin(rec.updated_by) + ', ' + stamp2(rec.updated_at);
+  sel.addEventListener('change', async () => {
+    const v = sel.value; sel.disabled = true;
+    try {
+      const saved = await window.kxSaveStatus(x.k, v);
+      const d = dash.data('astatus');
+      const rows = (d.status === 'ok' ? d.data : []).filter((r) => r.key !== x.k).concat(saved);
+      dash.setBase('astatus', rows); dash.refresh();
+    } catch (e) {
+      console.error(e); alert('Не удалось сохранить статус. Проверьте интернет и попробуйте ещё раз.');
+      sel.value = cur; sel.disabled = false;
+    }
+  });
+  c.append(sel); tr.append(c);
+};
 live('anom-rows', (tb) => {
   tb.replaceChildren();
-  const all = anomAll();
+  const all = anomAll(), m = statusMap();
   if (!all) return;
-  const l = all.filter((x) => anomGroup === 'Все' || x.group === anomGroup);
-  if (!l.length) { const tr = document.createElement('tr'); td(tr, 'За этот период нестыковок не найдено.', 'ok').colSpan = 7; tb.append(tr); return; }
+  const l = all.filter((x) => (anomGroup === 'Все' || x.group === anomGroup)
+    && (anomStatus === 'Все' || (anomStatus === 'Не разобрано' ? !stOf(x, m) : stOf(x, m) === anomStatus)));
+  if (!l.length) { const tr = document.createElement('tr'); td(tr, all.length ? 'Нет нестыковок с таким фильтром.' : 'За этот период нестыковок не найдено.', 'ok').colSpan = 8; tb.append(tr); return; }
   l.forEach((x) => {
     const tr = document.createElement('tr'); tr.dataset.key = String(x.id);
     if (x.level === 'info') tr.className = 'aside';
     const [lt, lc] = LEVEL[x.level] || LEVEL.check;
     const pill = document.createElement('span'); pill.className = 'pill ' + lc; pill.textContent = lt;
-    tdNode(tr, pill); td(tr, x.day, 'lbl'); td(tr, x.key); tdNode(tr, x.who ? person(x.who) : document.createTextNode(''));
+    tdNode(tr, pill); statusCell(tr, x, m); td(tr, x.day, 'lbl'); td(tr, x.key); tdNode(tr, x.who ? person(x.who) : document.createTextNode(''));
     td(tr, x.type); td(tr, x.text).classList.add('atext'); td(tr, x.amount, 'num');
     tb.append(tr);
   });
@@ -842,10 +888,11 @@ const anomXlsx = () => {
   const l = anomAll();
   if (!l || !window.kxXlsx) return;
   const lv = {error: 'Серьёзно', check: 'Проверить', info: 'Для сведения'};
-  const rows = [['Важность', 'Дата', 'Смена или номер', 'Кассир', 'Раздел', 'Что не так', 'Подробно', 'Сумма, сом']]
-    .concat(l.map((x) => [lv[x.level] || '', x.date.slice(8, 10) + '.' + x.date.slice(5, 7) + '.' + x.date.slice(0, 4), x.key || '', x.who || '', x.group, x.type, x.text, x.amount == null ? '' : Math.round(+x.amount)]));
+  const m = statusMap();
+  const rows = [['Важность', 'Статус', 'Кто поставил', 'Дата', 'Смена или номер', 'Кассир', 'Раздел', 'Что не так', 'Подробно', 'Сумма, сом']]
+    .concat(l.map((x) => [lv[x.level] || '', stOf(x, m) || 'Не разобрано', m.get(x.k) && m.get(x.k).status ? whoLogin(m.get(x.k).updated_by) + ', ' + stamp2(m.get(x.k).updated_at) : '', x.date.slice(8, 10) + '.' + x.date.slice(5, 7) + '.' + x.date.slice(0, 4), x.key || '', x.who || '', x.group, x.type, x.text, x.amount == null ? '' : Math.round(+x.amount)]));
   const p = periodLabel().replace(/[^\wа-яА-ЯёЁ.\- ]/g, '').trim();
-  window.kxDownload(window.kxXlsx([{name: 'Нестыковки', rows, widths: [12, 11, 14, 14, 13, 22, 90, 12]}]), 'Нестыковки K Hotel ' + p + '.xlsx');
+  window.kxDownload(window.kxXlsx([{name: 'Нестыковки', rows, widths: [12, 15, 20, 11, 14, 14, 13, 22, 90, 12]}]), 'Нестыковки K Hotel ' + p + '.xlsx');
 };
 const axb = document.getElementById('anom-xlsx');
 if (axb) axb.addEventListener('click', anomXlsx);

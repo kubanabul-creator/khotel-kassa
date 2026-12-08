@@ -467,6 +467,8 @@ dash.calc('anom', {
     sh.forEach((s) => {
       const base = {date: s.date, day: s.day, key: s.key, who: s.handed_by || '', sheet: s.sheet};
       (s.notes || '').split('; ').filter(Boolean).forEach((n) => {
+        const rm = n.match(/^Строка (\d+)/);
+        base.k = 'S|' + s.sheet + '|' + (rm ? 'row' + rm[1] + '|' : '') + n.replace(/[\d\s\u00a0,.-]+/g, '').slice(0, 24);
         if (/^Остаток KGS не записан/.test(n)) add(Object.assign({}, base, {group: 'Касса', type: 'Остаток не записан', level: 'error', text: n}));
         else if (/^Остаток KGS/.test(n)) {
           const d = +s.diff_kgs;
@@ -479,7 +481,7 @@ dash.calc('anom', {
         else if (/проверьте колонку/.test(n)) { const m = n.match(/: ([\d\s ]+) сом/); add(Object.assign({}, base, {group: 'Поступления', type: 'Наличные или QR?', amount: m ? +m[1].replace(/\D/g, '') : null, text: n})); }
         else add(Object.assign({}, base, {group: 'Касса', type: 'Замечание', text: n}));
       });
-      if (+s.calc_kgs < 0) add(Object.assign({}, base, {group: 'Касса', type: 'Минус в кассе', level: 'error', amount: Math.abs(+s.calc_kgs),
+      if (+s.calc_kgs < 0) add(Object.assign({}, base, {k: 'S|' + s.sheet + '|minus', group: 'Касса', type: 'Минус в кассе', level: 'error', amount: Math.abs(+s.calc_kgs),
         text: 'Расчётный остаток ' + f0(s.calc_kgs) + ' сом: выдано больше, чем было в кассе. Возможно, приход не записан.'}));
     });
     // Пропущенные смены
@@ -490,7 +492,7 @@ dash.calc('anom', {
       for (; d <= end; d.setUTCDate(d.getUTCDate() + 1)) {
         const iso = d.toISOString().slice(0, 10), got = have.get(iso) || [];
         const miss = ['А', 'В'].filter((x) => !got.includes(x));
-        if (miss.length) add({date: iso, day: iso.slice(8, 10) + '.' + iso.slice(5, 7), key: miss.map((x) => iso.slice(8, 10) + '.' + iso.slice(5, 7) + ' ' + x).join(', '),
+        if (miss.length) add({k: 'M|' + iso, date: iso, day: iso.slice(8, 10) + '.' + iso.slice(5, 7), key: miss.map((x) => iso.slice(8, 10) + '.' + iso.slice(5, 7) + ' ' + x).join(', '),
           group: 'Касса', type: 'Нет листа смены', text: 'Нет листа ' + (miss.length === 2 ? 'обеих смен' : 'смены ' + miss[0]) + ' за этот день: деньги за смену не учтены.'});
       }
     }
@@ -506,17 +508,17 @@ dash.calc('anom', {
     ops.forEach((r) => {
       const base = {date: r.date, day: r.day, key: r.day + ' ' + r.shift, who: who.get(r.sheet) || '', room: r.item || '', sheet: r.sheet};
       if (r.kind === 'Приход' && r.method === 'Карта/QR' && r.channel === 'Не указан') {
-        const x = nobank.get(r.sheet) || Object.assign({}, base, {room: '', rows: [], sum: 0});
+        const x = nobank.get(r.sheet) || Object.assign({}, base, {k: 'B|' + r.sheet, room: '', rows: [], sum: 0});
         x.rows.push(r.row_no); x.sum += +r.amount_kgs; nobank.set(r.sheet, x);
       }
       if (r.channel === 'Директор QR')
-        add(Object.assign({}, base, {group: 'Поступления', type: 'На QR директора', level: 'info', amount: +r.amount_kgs, text: 'Строка ' + r.row_no + ': оплата на личный QR директора.'}));
+        add(Object.assign({}, base, {k: 'D|' + r.id, group: 'Поступления', type: 'На QR директора', level: 'info', amount: +r.amount_kgs, text: 'Строка ' + r.row_no + ': оплата на личный QR директора.'}));
       if (r.kind === 'Расход' && !String(r.item || '').trim() && !String(r.note || '').trim())
-        add(Object.assign({}, base, {group: 'Расходы', type: 'Расход без описания', amount: +r.amount_kgs, text: 'Строка ' + r.row_no + ': выдано ' + f0(r.amount) + ' ' + r.currency + ', но не написано, на что или кому.'}));
+        add(Object.assign({}, base, {k: 'E|' + r.id, group: 'Расходы', type: 'Расход без описания', amount: +r.amount_kgs, text: 'Строка ' + r.row_no + ': выдано ' + f0(r.amount) + ' ' + r.currency + ', но не написано, на что или кому.'}));
       if (r.kind === 'Расход' && r.currency === 'KGS' && !NOT_COST.includes(r.category)) {
         const m = med[r.category] || 0;
         if (+r.amount_kgs >= 20000 && +r.amount_kgs >= 5 * m)
-          add(Object.assign({}, base, {group: 'Расходы', type: 'Крупный расход', amount: +r.amount_kgs,
+          add(Object.assign({}, base, {k: 'L|' + r.id, group: 'Расходы', type: 'Крупный расход', amount: +r.amount_kgs,
             text: 'Строка ' + r.row_no + ': ' + r.category.toLowerCase() + ' ' + f0(r.amount_kgs) + ' сом, обычно по этой статье около ' + f0(m) + '. Проверьте, есть ли чек.'}));
       }
       if (r.kind === 'Приход' && /^\d{3}/.test(String(r.item || '')) && +r.amount_kgs > 0) {
@@ -524,7 +526,7 @@ dash.calc('anom', {
         if (seen.has(k)) {
           const p = seen.get(k);
           if (p.id.split('|')[1] !== r.id.split('|')[1] || p.sheet !== r.sheet)
-            add(Object.assign({}, base, {group: 'Поступления', type: 'Возможный повтор', amount: +r.amount_kgs,
+            add(Object.assign({}, base, {k: 'R|' + r.id, group: 'Поступления', type: 'Возможный повтор', amount: +r.amount_kgs,
               text: 'Номер ' + r.item + ': ' + f0(r.amount) + ' ' + r.currency + ' (' + r.method.toLowerCase() + ') записано дважды за день: смены ' + p.day + ' ' + p.shift + ' и ' + r.day + ' ' + r.shift + '. Проверьте, не повтор ли.'}));
         } else seen.set(k, r);
       }

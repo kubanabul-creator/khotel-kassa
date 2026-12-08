@@ -86,11 +86,23 @@
     return p(d.getDate()) + '.' + p(d.getMonth() + 1) + ' в ' + p(d.getHours()) + ':' + p(d.getMinutes());
   };
 
+  // Статусы нестыковок (общие для всех, кто входит)
+  const loadStatuses = () => fetchAll('anom_status', ['key'])
+    .then((rows) => { dash.setBase('astatus', rows); dash.refresh(); })
+    .catch((e) => { console.error(e); dash.setBase('astatus', []); dash.refresh(); });
+  window.kxSaveStatus = async (key, status) => {
+    const {data, error} = await sb.from('anom_status').upsert({key, status}, {onConflict: 'key'}).select().single();
+    if (error) throw error;
+    return data;
+  };
+  window.kxReloadStatuses = loadStatuses;
+
   const loadData = async () => {
     dash.setBaseStatus('ops', 'loading');
     dash.setBaseStatus('shifts', 'loading');
     dash.setBaseStatus('rooms', 'loading');
     dash.refresh();
+    loadStatuses();
     fetchAll('rooms_daily', ['date', 'room'])
       .then((rows) => { dash.setBase('rooms', rows); dash.refresh(); })
       .catch((e) => { console.error(e); dash.setBaseStatus('rooms', 'error'); dash.refresh(); });

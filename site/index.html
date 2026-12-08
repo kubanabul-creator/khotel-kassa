@@ -183,11 +183,12 @@
 </div>
 
 <div class="card" id="anom-list">
-<div class="card-h"><div class="seg agroups" role="group" aria-label="Что показывать" data-draw="anom-groups" data-source="anom"></div>
+<div class="card-h"><div class="afilters"><div class="seg agroups" role="group" aria-label="Раздел" data-draw="anom-groups" data-source="anom"></div>
+<div class="seg agroups" role="group" aria-label="Статус" data-draw="anom-sfilter" data-source="astatus"></div></div>
 <label class="find"><span class="vh">Поиск по нестыковкам</span><input type="search" class="search" data-search="anom-rows" placeholder="Поиск: кассир, номер, сумма"><span class="cnt"></span></label></div>
 <div class="scroll">
 <table data-source="anom" data-row-key="id">
-<thead><tr><th data-field="level">Важность</th><th data-field="day">День</th><th data-field="key">Смена</th><th data-field="who">Кассир</th><th data-field="type">Что не так</th><th data-field="text">Подробно</th><th class="num" data-field="amount">Сумма, сом</th></tr></thead>
+<thead><tr><th data-field="level">Важность</th><th data-field="status">Статус</th><th data-field="day">День</th><th data-field="key">Смена</th><th data-field="who">Кассир</th><th data-field="type">Что не так</th><th data-field="text">Подробно</th><th class="num" data-field="amount">Сумма, сом</th></tr></thead>
 <tbody data-draw="anom-rows"></tbody>
 </table>
 </div>
