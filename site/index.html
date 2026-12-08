@@ -327,7 +327,7 @@
 
 <section class="tab" id="tab-tabel" role="tabpanel" hidden>
 <div class="card" id="tabel-card">
-<div class="card-h"><div><h2>Табель <span class="rday" data-draw="tabel-title" data-source="tabsum"></span></h2><p class="sub">Из таблицы «ТАБЕЛЬ». Смены = часы ÷ норму выхода (обычно 12 ч). «Отработано» — по сегодняшний день, «по графику» — весь месяц.</p></div>
+<div class="card-h"><div><h2>Табель <span class="rday" data-draw="tabel-title" data-source="tabsum"></span></h2><p class="sub">Табель ведётся здесь, на сайте (до 09.12.2026 вёлся в Google-таблице «ТАБЕЛЬ»). Смены = часы ÷ норму выхода (обычно 12 ч). «Отработано» — по сегодняшний день, «по графику» — весь месяц.</p></div>
 <div class="card-tools">
 <label class="pick" for="tabel-pick"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2.5"/><path d="M3 10h18M8 3v4M16 3v4"/></svg><span class="vh">Месяц табеля</span><select id="tabel-pick" class="dash-select"></select></label>
 <button type="button" class="btn" data-print-tab="tabel" title="Печать табеля или сохранение в PDF"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9V3h12v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M6 14h12v7H6z"/></svg>Печать / PDF</button>
@@ -347,8 +347,21 @@
 </div>
 
 <div class="card" id="tabel-cal">
-<div class="card-h"><div><h2>Календарь смен</h2><p class="sub">В клетке — часы смены. Серым — выходной, фиолетовым — стажировка, оранжевым — пометка. Сегодняшний день выделен.</p></div></div>
+<div class="card-h"><div><h2>Календарь смен</h2><p class="sub">Нажмите на клетку, чтобы поставить смену, выходной или стажировку. Нажмите на имя, чтобы убрать сотрудника из месяца. В клетке — часы смены; серым — выходной, фиолетовым — стажировка, оранжевым — пометка.</p></div>
+<div class="card-tools noprint"><button type="button" class="btn" id="tabel-add-person">+ Сотрудник</button><button type="button" class="btn" id="tabel-add-month">+ Новый месяц</button></div></div>
 <div class="scroll"><table class="tcal" data-draw="tabel-cal" data-source="tabsum"></table></div>
+<p class="note" data-draw="tabel-edited" data-source="tabel"></p>
+</div>
+
+<div class="card" id="staff-card">
+<div class="card-h"><div><h2>Штатное расписание</h2><p class="sub">Нажмите на клетку, чтобы изменить. Видят и меняют все, кто входит в отчёт; кто и когда менял, видно при наведении.</p></div>
+<div class="card-tools noprint"><button type="button" class="btn" id="staff-add">+ Строка</button></div></div>
+<div class="scroll">
+<table class="staff" data-source="staff" data-row-key="id">
+<thead><tr><th>№</th><th data-field="position">Должность</th><th data-field="full_name">Ф.И.О.</th><th class="num" data-field="rate_count">Ставок</th><th class="num" data-field="shift_rate">Ставка за смену</th><th class="num" data-field="salary">Оклад</th><th data-field="schedule">График</th><th class="num" data-field="norm_hours">Норма, ч</th><th data-field="hired">Дата приёма</th><th data-field="phone">Телефон</th><th data-field="note">Примечание</th><th class="noprint"></th></tr></thead>
+<tbody data-draw="staff-rows" data-source="staff"></tbody>
+</table>
+</div>
 </div>
 
 <div class="card" id="tabel-months">

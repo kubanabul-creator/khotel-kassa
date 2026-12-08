@@ -300,3 +300,29 @@ html,body{margin:0;padding:0}
 .kx tr.sel td{background:var(--blue-s)}
 @media print{.kx .tcal td.cc{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
 /* табель */
+/* Правки с сайта */
+.kx .kx-pop{position:fixed;z-index:50;min-width:240px;max-width:340px;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:14px;box-shadow:0 14px 40px rgba(21,27,52,.22);padding:12px;display:flex;flex-direction:column;gap:8px}
+.kx .kx-pop .ph{font-weight:700;font-size:14px}
+.kx .kx-pop .pl{font-size:12.5px;color:var(--muted)}
+.kx .kx-pop .pg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.kx .kx-pop .pg.list{grid-template-columns:minmax(0,1fr);max-height:220px;overflow:auto}
+.kx .kx-pop .pb{font:inherit;font-size:13px;font-weight:600;padding:8px 10px;border-radius:10px;border:1px solid var(--line);background:var(--soft);color:var(--ink);cursor:pointer;text-align:center}
+.kx .kx-pop .pg.list .pb{text-align:left}
+.kx .kx-pop .pb:hover{border-color:var(--blue)}
+.kx .kx-pop .pb.on{background:var(--blue);color:#fff;border-color:var(--blue)}
+.kx .kx-pop .pb.off{color:var(--muted)}.kx .kx-pop .pb.tr{color:var(--violet)}.kx .kx-pop .pb.clr{color:var(--muted);font-weight:500}
+.kx .kx-pop .pb.primary{background:var(--blue);color:#fff;border-color:var(--blue)}
+.kx .kx-pop .pb.danger{color:var(--red);background:transparent;border-color:color-mix(in srgb,var(--red) 40%,var(--line))}
+.kx .kx-pop .pf{display:flex;flex-wrap:wrap;gap:6px}
+.kx .kx-pop .pf input,.kx .kx-pop .pf textarea{flex:1 1 140px;min-width:0;font:inherit;font-size:14px;padding:8px 10px;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--ink)}
+.kx .kx-pop .pl2{display:flex;flex-direction:column;gap:3px;flex:1 1 100%;font-size:12.5px;color:var(--muted)}
+.kx .tcal td.ed,.kx table.staff td.ed{cursor:pointer}
+.kx .tcal td.cc.ed:hover{outline:2px solid var(--blue);outline-offset:-2px}
+.kx .tcal td.cn.ed:hover{color:var(--blue)}
+.kx table.staff td.ed:hover{background:var(--blue-s)}
+.kx table.staff td.empty{color:var(--line)}
+.kx td.editing{outline:2px solid var(--blue)!important;outline-offset:-2px}
+.kx td.saving{opacity:.45}
+.kx .link.danger{color:var(--red)}
+@media print{.kx .noprint,.kx .kx-pop{display:none!important}}
+.kx table.staff td:nth-child(2),.kx table.staff td:nth-child(3){white-space:nowrap}

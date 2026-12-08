@@ -96,6 +96,14 @@
     return data;
   };
   window.kxReloadStatuses = loadStatuses;
+  // Запись с сайта: табель и штатное расписание (права проверяет база)
+  const one = async (q) => { const {data, error} = await q; if (error) throw error; return data; };
+  window.kxDb = {
+    setDay: (id, day, value) => one(sb.rpc('tabel_set_day', {p_id: id, p_day: day, p_value: value})).then((d) => (Array.isArray(d) ? d[0] : d)),
+    insert: (table, rows) => one(sb.from(table).insert(rows).select()),
+    update: (table, id, patch) => one(sb.from(table).update(patch).eq('id', id).select().single()),
+    remove: (table, id) => one(sb.from(table).delete().eq('id', id))
+  };
 
   const loadData = async () => {
     dash.setBaseStatus('ops', 'loading');
@@ -104,6 +112,10 @@
     dash.refresh();
     loadStatuses();
     dash.setBaseStatus('tabel', 'loading');
+    dash.setBaseStatus('staff', 'loading');
+    fetchAll('staff', ['sort', 'full_name'])
+      .then((rows) => { dash.setBase('staff', rows); dash.refresh(); })
+      .catch((e) => { console.error(e); dash.setBaseStatus('staff', 'error'); dash.refresh(); });
     fetchAll('timesheet', ['month', 'row_no'])
       .then((rows) => { dash.setBase('tabel', rows); dash.refresh(); })
       .catch((e) => { console.error(e); dash.setBaseStatus('tabel', 'error'); dash.refresh(); });

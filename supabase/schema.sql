@@ -203,3 +203,62 @@ create index if not exists timesheet_month on public.timesheet (month);
 alter table public.timesheet enable row level security;
 create policy "allowed read" on public.timesheet for select to authenticated using ((select private.is_allowed()));
 revoke insert, update, delete, truncate on public.timesheet from anon, authenticated;
+
+-- С 09.12.2026 табель ведётся на сайте: сотрудники со входом меняют клетки, строки и месяцы.
+alter table public.timesheet add column if not exists updated_by text;
+alter table public.timesheet add column if not exists updated_at timestamptz;
+grant select, insert, update, delete on public.timesheet to authenticated;
+create policy "allowed insert" on public.timesheet for insert to authenticated with check ((select private.is_allowed()));
+create policy "allowed update" on public.timesheet for update to authenticated using ((select private.is_allowed())) with check ((select private.is_allowed()));
+create policy "allowed delete" on public.timesheet for delete to authenticated using ((select private.is_allowed()));
+
+-- Кто и когда менял строку (ставит база, подделать нельзя)
+create or replace function private.stamp_edit()
+returns trigger language plpgsql security definer set search_path = '' as $$
+begin
+  if auth.jwt() is not null then
+    new.updated_by := lower(coalesce(auth.jwt() ->> 'email', ''));
+    new.updated_at := now();
+  end if;
+  return new;
+end;
+$$;
+revoke all on function private.stamp_edit() from public, anon, authenticated;
+create trigger stamp_timesheet before insert or update on public.timesheet for each row execute function private.stamp_edit();
+
+-- Одна клетка дня, атомарно (соседние дни не перезаписываются)
+create or replace function public.tabel_set_day(p_id text, p_day int, p_value text)
+returns public.timesheet language sql security invoker set search_path = '' as $$
+  update public.timesheet
+     set days = jsonb_set(days, array[p_day::text], to_jsonb(coalesce(p_value, ''))), sheet_total = null
+   where id = p_id
+  returning *;
+$$;
+revoke all on function public.tabel_set_day(text, int, text) from public, anon;
+grant execute on function public.tabel_set_day(text, int, text) to authenticated;
+
+-- Штатное расписание (меняют сотрудники со входом)
+create table if not exists public.staff (
+  id          uuid primary key default gen_random_uuid(),
+  sort        int not null default 0,
+  position    text not null default '',
+  full_name   text not null default '',
+  rate_count  numeric,
+  shift_rate  numeric,                   -- ставка за смену, сом
+  salary      numeric,                   -- оклад, сом в месяц
+  schedule    text,                      -- график, например 2/2
+  norm_hours  numeric,
+  hired       date,
+  phone       text,
+  note        text,
+  updated_by  text,
+  updated_at  timestamptz not null default now()
+);
+alter table public.staff enable row level security;
+revoke all on public.staff from anon, authenticated;
+grant select, insert, update, delete on public.staff to authenticated;
+create policy "allowed read" on public.staff for select to authenticated using ((select private.is_allowed()));
+create policy "allowed insert" on public.staff for insert to authenticated with check ((select private.is_allowed()));
+create policy "allowed update" on public.staff for update to authenticated using ((select private.is_allowed())) with check ((select private.is_allowed()));
+create policy "allowed delete" on public.staff for delete to authenticated using ((select private.is_allowed()));
+create trigger stamp_staff before insert or update on public.staff for each row execute function private.stamp_edit();
