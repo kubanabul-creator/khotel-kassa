@@ -363,4 +363,44 @@ dash.calc('expmonth', {
     return ORDER.map((category, i) => ({category, month, spent: spent[i], forecast: spent[i] + spent[i] / n * left}));
   }
 });
+
+// Вкладка «Авансы и выдачи»
+window.kxPerson = (r) => {
+  const raw = String(r.item || '').trim() && !/^\s*аванс\s*$/i.test(r.item) ? r.item : (r.note || '');
+  const t = String(raw).replace(/\(.*?\)/g, ' ').replace(/аванс\S*/gi, ' ').replace(/[\s ]+/g, ' ').trim();
+  return t ? t[0].toUpperCase() + t.slice(1) : 'Без имени';
+};
+
+dash.calc('avans', {
+  title: 'Авансы по сотрудникам',
+  description: 'Сколько выдано из кассы авансами каждому сотруднику за выбранный период, в сомах.',
+  inputs: ['ops'],
+  fn: (ops) => {
+    const sel = window.kxPick([...new Set(ops.map((r) => r.date))].sort(), dash.params().day || 'last');
+    const m = new Map();
+    ops.filter((r) => sel.includes(r.date) && r.kind === 'Расход' && r.category === 'Авансы и выдачи').forEach((r) => {
+      const name = window.kxPerson(r);
+      const x = m.get(name) || {name, count: 0, amount: 0, last: '', last_date: ''};
+      x.count++; x.amount += +r.amount_kgs;
+      if (r.date >= x.last_date) { x.last_date = r.date; x.last = r.day; }
+      m.set(name, x);
+    });
+    const rows = [...m.values()].sort((a, b) => b.amount - a.amount);
+    if (rows.length > 1) rows.push({name: 'Итого', count: rows.reduce((a, r) => a + r.count, 0), amount: rows.reduce((a, r) => a + r.amount, 0), last: '', last_date: ''});
+    return rows;
+  }
+});
+
+dash.calc('incsum', {
+  title: 'Инкассация за период',
+  description: 'Сколько наличных сдано из кассы владельцу или бухгалтеру за выбранный период: сумма, сколько раз и в среднем за раз.',
+  inputs: ['ops'],
+  fn: (ops) => {
+    const sel = window.kxPick([...new Set(ops.map((r) => r.date))].sort(), dash.params().day || 'last');
+    const list = ops.filter((r) => sel.includes(r.date) && r.kind === 'Расход' && r.category === 'Инкассация');
+    const total = list.reduce((a, r) => a + (+r.amount_kgs), 0);
+    const last = list.length ? list[list.length - 1] : null;
+    return [{total, count: list.length, avg: list.length ? total / list.length : 0, last: last ? last.day : null}];
+  }
+});
 }

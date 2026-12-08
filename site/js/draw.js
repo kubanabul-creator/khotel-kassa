@@ -15,7 +15,7 @@ applyTheme(saved, false);
 document.querySelectorAll('.kx .seg button[data-theme]').forEach((b) => b.addEventListener('click', () => applyTheme(b.dataset.theme, true)));
 
 // Вкладки
-const TABS = ['overview', 'income', 'expenses', 'week', 'analytics'];
+const TABS = ['overview', 'income', 'expenses', 'avans', 'week', 'analytics'];
 let current = 'overview';
 const showTab = (id) => {
   if (!TABS.includes(id)) id = 'overview';
@@ -513,6 +513,47 @@ dash.draw('explist-rows', (tb) => {
   list.forEach((r) => opRow(tb, r, [[r.day + ', ' + WD[new Date(r.date + 'T00:00:00Z').getUTCDay()]], [r.shift], [r.item], [r.category], [r.amount, 'amt'], [r.currency], [r.note]],
     ['Размен валюты', 'Сдача гостю', 'Инкассация'].includes(r.category) ? 'aside' : null));
   applySearch(tb);
+});
+
+// Вкладка «Авансы и выдачи»
+dash.draw('avans-rows', (tb) => {
+  const rows = rowsOf(tb, 'avans');
+  if (!rows) return;
+  if (!rows.length) { const tr = document.createElement('tr'); td(tr, 'За этот период авансов не было.', 'ok').colSpan = 4; tb.append(tr); return; }
+  rows.forEach((r) => {
+    const tr = document.createElement('tr'); tr.dataset.key = r.name;
+    if (r.name === 'Итого') tr.className = 'total';
+    td(tr, r.name, 'lbl'); td(tr, r.count, 'num'); td(tr, r.amount, 'num'); td(tr, r.last);
+    tb.append(tr);
+  });
+});
+
+dash.draw('avlist-rows', (tb) => {
+  tb.replaceChildren();
+  const list = opsInPeriod((r) => r.kind === 'Расход' && r.category === 'Авансы и выдачи');
+  if (!list) return;
+  if (!list.length) { const tr = document.createElement('tr'); td(tr, 'За этот период авансов не было.', 'ok').colSpan = 5; tb.append(tr); return; }
+  list.forEach((r) => opRow(tb, r, [[r.day + ', ' + WD[new Date(r.date + 'T00:00:00Z').getUTCDay()]], [r.shift], [window.kxPerson(r)], [r.amount_kgs, 'amt'], [r.note]]));
+  applySearch(tb);
+});
+
+dash.draw('inc-total', (el) => setNum(el, 'incsum', 'total', fmt));
+dash.draw('inc-count', (el) => setNum(el, 'incsum', 'count', fmt));
+dash.draw('inc-avg', (el) => setNum(el, 'incsum', 'avg', fmt));
+dash.draw('inc-last', (el) => {
+  const d = dash.data('incsum');
+  const r = d.status === 'ok' ? d.data[0] : null;
+  el.textContent = r && r.last ? 'последний раз ' + r.last : '';
+});
+
+dash.draw('inclist-rows', (tb) => {
+  tb.replaceChildren();
+  const list = opsInPeriod((r) => r.kind === 'Расход' && r.category === 'Инкассация');
+  const sh = dash.data('shifts');
+  if (!list) return;
+  if (!list.length) { const tr = document.createElement('tr'); td(tr, 'За этот период наличные из кассы не сдавали.', 'ok').colSpan = 6; tb.append(tr); return; }
+  const who = new Map(sh.status === 'ok' ? sh.data.map((x) => [x.sheet, x.handed_by]) : []);
+  list.forEach((r) => opRow(tb, r, [[r.day + ', ' + WD[new Date(r.date + 'T00:00:00Z').getUTCDay()]], [r.shift], [who.get(r.sheet) || ''], [r.amount, 'amt'], [r.currency], [r.note]]));
 });
 
 // Вкладка «Неделя»

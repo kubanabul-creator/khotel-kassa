@@ -38,6 +38,7 @@
 <button type="button" role="tab" data-tab="overview" aria-selected="true"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>Обзор</button>
 <button type="button" role="tab" data-tab="income" aria-selected="false"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 7V5.5A1.5 1.5 0 0 0 17.5 4H5a2 2 0 0 0 0 4h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6"/><path d="M16.5 14h.01"/></svg>Откуда деньги</button>
 <button type="button" role="tab" data-tab="expenses" aria-selected="false"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2z"/><path d="M9 8h6M9 12h6M9 16h3"/></svg>Расходы</button>
+<button type="button" role="tab" data-tab="avans" aria-selected="false"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>Авансы и выдачи</button>
 <button type="button" role="tab" data-tab="week" aria-selected="false"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2.5"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>Неделя</button>
 <button type="button" role="tab" data-tab="analytics" aria-selected="false"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 6-6"/><path d="M16 8h4v4"/></svg>Аналитика</button>
 </nav>
@@ -201,6 +202,43 @@
 <table data-source="ops" data-row-key="n">
 <thead><tr><th data-field="day">День</th><th data-field="shift">Смена</th><th data-field="item">На что или кому</th><th data-field="category">Статья</th><th class="num" data-field="amount">Сумма</th><th data-field="currency">Валюта</th><th data-field="note">Примечание</th></tr></thead>
 <tbody data-draw="explist-rows"></tbody>
+</table>
+</div>
+</div>
+</section>
+
+<section class="tab" id="tab-avans" role="tabpanel" hidden>
+<div class="card" id="avans-people">
+<div class="card-h"><div><h2>Авансы сотрудникам</h2><p class="sub">Сколько выдано из кассы авансами за период. Имя берётся из записи кассира, поэтому одного человека могут записать по-разному.</p></div></div>
+<div class="scroll">
+<table data-source="avans" data-row-key="name">
+<thead><tr><th data-field="name">Сотрудник</th><th class="num" data-field="count">Раз</th><th class="num" data-field="amount">Выдано, сом</th><th data-field="last">Последний раз</th></tr></thead>
+<tbody data-draw="avans-rows"></tbody>
+</table>
+</div>
+</div>
+
+<div class="card" id="avans-list">
+<div class="card-h"><h2>Все авансы за период</h2><label class="find"><span class="vh">Поиск по авансам</span><input type="search" class="search" data-search="avlist-rows" placeholder="Поиск: имя, сумма"><span class="cnt"></span></label></div>
+<div class="scroll">
+<table data-source="ops" data-row-key="n">
+<thead><tr><th data-field="day">День</th><th data-field="shift">Смена</th><th data-field="item">Кому</th><th class="num" data-field="amount">Сумма, сом</th><th data-field="note">Примечание</th></tr></thead>
+<tbody data-draw="avlist-rows"></tbody>
+</table>
+</div>
+</div>
+
+<div class="card" id="incasso-card">
+<div class="card-h"><div><h2>Инкассация кассы</h2><p class="sub">Наличные, которые кассир сдал из кассы владельцу или бухгалтеру. Это не расход отеля: деньги просто ушли из кассы.</p></div></div>
+<div class="stats">
+<div class="stat"><div class="l">Сдано за период</div><div class="v dash-skeleton" data-draw="inc-total" data-source="incsum" data-field="total" data-row="0">—</div><div class="s">сом</div></div>
+<div class="stat"><div class="l">Сколько раз</div><div class="v dash-skeleton" data-draw="inc-count" data-source="incsum" data-field="count" data-row="0">—</div><div class="s" data-draw="inc-last" data-source="incsum"></div></div>
+<div class="stat"><div class="l">В среднем за раз</div><div class="v dash-skeleton" data-draw="inc-avg" data-source="incsum" data-field="avg" data-row="0">—</div><div class="s">сом</div></div>
+</div>
+<div class="scroll">
+<table data-source="ops" data-row-key="n">
+<thead><tr><th data-field="day">День</th><th data-field="shift">Смена</th><th data-field="handed_by">Кассир</th><th class="num" data-field="amount">Сумма</th><th data-field="currency">Валюта</th><th data-field="note">Примечание</th></tr></thead>
+<tbody data-draw="inclist-rows"></tbody>
 </table>
 </div>
 </div>
