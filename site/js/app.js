@@ -195,7 +195,7 @@
     window.kxRole = data[0].role || 'custom';
     window.kxRoleName = data[0].role_name || '';
     const ALL = ['overview', 'rooms', 'anom', 'income', 'expenses', 'avans', 'tabel', 'week', 'analytics'];
-    window.kxPerms = window.kxRole === 'owner' ? ALL.concat('audit', 'access') : (data[0].perms || []);
+    window.kxPerms = window.kxRole === 'owner' ? ALL.concat('audit', 'access', 'limits') : (data[0].perms || []);
     const P = window.kxPerms, has = (...x) => x.some((k) => P.includes(k));
     window.kxCan = {cash: has('overview', 'income', 'expenses', 'avans', 'week', 'analytics', 'anom'), rooms: has('rooms', 'overview', 'anom'),
       anom: has('anom'), tabel: has('tabel'), tabelCal: has('tabel', 'tabel_cal')};

@@ -15,13 +15,23 @@ applyTheme(saved, false);
 document.querySelectorAll('.kx .seg button[data-theme]').forEach((b) => b.addEventListener('click', () => applyTheme(b.dataset.theme, true)));
 
 // Вкладки
-const TABS = ['overview', 'rooms', 'anom', 'income', 'expenses', 'avans', 'tabel', 'week', 'analytics', 'audit', 'access'];
+const TABS = ['overview', 'rooms', 'anom', 'income', 'expenses', 'avans', 'tabel', 'week', 'analytics', 'audit', 'access', 'limits'];
 let current = 'overview';
 const PERMS = window.kxPerms || [];
-const ALLOWED = TABS.filter((t) => PERMS.includes(t) || (t === 'tabel' && PERMS.includes('tabel_cal')));
+const ALLOWED = TABS.filter((t) => PERMS.includes(t) || (t === 'tabel' && PERMS.includes('tabel_cal'))
+  || (t === 'limits' && ['overview', 'expenses', 'analytics'].some((x) => PERMS.includes(x))));
 if (!ALLOWED.length) ALLOWED.push('overview');
 document.querySelectorAll('.kx .tabs [data-tab]').forEach((b) => { b.hidden = !ALLOWED.includes(b.dataset.tab); });
-const tsec = document.getElementById('tabsec-settings'); if (tsec) tsec.hidden = !ALLOWED.includes('access') && !ALLOWED.includes('audit');
+// «Неделя» живёт внутри «Аналитики»: отдельный пункт меню — только если аналитики нет
+const wkBtn = document.querySelector('.kx .tabs [data-tab="week"]'); if (wkBtn && ALLOWED.includes('analytics')) wkBtn.hidden = true;
+// Заголовок группы прячется, если в ней нет видимых пунктов
+document.querySelectorAll('.kx .tabs .tabsec').forEach((h) => {
+  let n = h.nextElementSibling, any = false;
+  while (n && !n.classList.contains('tabsec')) { if (n.dataset.tab && !n.hidden) any = true; n = n.nextElementSibling; }
+  h.hidden = !any;
+});
+let anLast = 'week';
+try { anLast = localStorage.getItem('kx-an') || 'week'; } catch (e) {}
 if (!window.kxPerms || (!window.kxPerms.length && window.kxRole !== 'owner')) {
   const m = document.querySelector('.kx .main');
   if (m && window.kxPerms) { const p = document.createElement('div'); p.className = 'card'; p.innerHTML = '<h2>Нет доступных разделов</h2><p class="sub">Владелец ещё не открыл вам ни одного раздела. Обратитесь к нему и обновите страницу.</p>'; m.prepend(p); }
@@ -29,15 +39,25 @@ if (!window.kxPerms || (!window.kxPerms.length && window.kxRole !== 'owner')) {
 const showTab = (id) => {
   if (!ALLOWED.includes(id)) id = ALLOWED.includes('overview') ? 'overview' : ALLOWED[0];
   current = id;
-  document.querySelectorAll('.kx .tabs [data-tab]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tab === id)));
+  const menuId = id === 'week' && ALLOWED.includes('analytics') ? 'analytics' : id;
+  document.querySelectorAll('.kx .tabs [data-tab]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tab === menuId)));
+  if (id === 'week' || id === 'analytics') {
+    if (id === 'week') anLast = 'week'; else if (anLast === 'week') anLast = 'forecast';
+    try { localStorage.setItem('kx-an', anLast); } catch (e) {}
+    document.querySelectorAll('#tab-analytics > .card[data-an]').forEach((c) => { c.hidden = c.dataset.an !== anLast; });
+    document.querySelectorAll('.kx .anav [data-an]').forEach((x) => {
+      x.hidden = x.dataset.an === 'week' ? !ALLOWED.includes('week') : !ALLOWED.includes('analytics');
+      x.setAttribute('aria-pressed', String(x.dataset.an === anLast));
+    });
+  }
   document.querySelectorAll('.kx section.tab').forEach((s) => { s.hidden = s.id !== 'tab-' + id; });
-  document.querySelectorAll('.kx .period-only').forEach((e) => { e.hidden = ['week', 'rooms', 'tabel', 'audit', 'access'].includes(id); });
+  document.querySelectorAll('.kx .period-only').forEach((e) => { e.hidden = ['week', 'rooms', 'tabel', 'audit', 'access', 'limits'].includes(id); });
   document.querySelectorAll('.kx .week-only').forEach((e) => { e.hidden = id !== 'week'; });
-  document.querySelectorAll('.kx .head .print-btn').forEach((e) => { e.hidden = ['rooms', 'anom', 'tabel', 'audit', 'access'].includes(id); });
+  document.querySelectorAll('.kx .head .print-btn').forEach((e) => { e.hidden = ['rooms', 'anom', 'tabel', 'audit', 'access', 'limits'].includes(id); });
   dash.setLink('tab-' + id);
-  const H1 = {rooms: 'Сводка по номерам', anom: 'Нестыковки', tabel: 'Персонал', access: 'Доступы', audit: 'Журнал изменений'};
+  const H1 = {overview: 'Обзор', rooms: 'Номера', anom: 'Нестыковки', income: 'Поступления', expenses: 'Расходы', avans: 'Авансы и выдачи', tabel: 'Персонал', week: 'Аналитика', analytics: 'Аналитика', access: 'Доступы', audit: 'Журнал изменений', limits: 'Пороги и лимиты'};
   const h1 = document.querySelector('#app .head h1'); if (h1) h1.textContent = H1[id] || 'Движение денег';
-  const tb = document.querySelector('.kx .tabs [data-tab="' + id + '"]'), mc = document.getElementById('menu-cur');
+  const tb = document.querySelector('.kx .tabs [data-tab="' + menuId + '"]'), mc = document.getElementById('menu-cur');
   if (tb && mc) { const c = tb.cloneNode(true); c.querySelectorAll('.tbadge').forEach((x) => x.remove()); mc.textContent = c.textContent.trim(); }
   const sd = document.querySelector('.kx .side'); if (sd) { sd.classList.remove('open'); const mb = document.getElementById('menu-btn'); if (mb) mb.setAttribute('aria-expanded', 'false'); }
   if (window.kxRerender) window.kxRerender();
@@ -54,7 +74,12 @@ if (menuBtn) {
   });
   document.addEventListener('click', (e) => { const sd = menuBtn.closest('.side'); if (sd.classList.contains('open') && !sd.contains(e.target)) { sd.classList.remove('open'); menuBtn.setAttribute('aria-expanded', 'false'); } });
 }
-document.querySelectorAll('.kx .tabs [data-tab]').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.tab)));
+document.querySelectorAll('.kx .tabs [data-tab]').forEach((b) => b.addEventListener('click', () => {
+  if (b.dataset.tab === 'analytics' && anLast === 'week' && ALLOWED.includes('week')) showTab('week'); else showTab(b.dataset.tab);
+}));
+document.querySelectorAll('.kx .anav [data-an]').forEach((b) => b.addEventListener('click', () => {
+  if (b.dataset.an === 'week') showTab('week'); else { anLast = b.dataset.an; showTab('analytics'); }
+}));
 document.querySelectorAll('.kx [data-goto]').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.goto)));
 const fromHash = (location.hash || '').replace('#tab-', '');
 showTab(ALLOWED.includes(fromHash) ? fromHash : ALLOWED[0]);
@@ -73,7 +98,7 @@ document.querySelectorAll('.kx [data-print-tab]').forEach((b) => b.addEventListe
 
 // Настройки: порог инкассации и лимиты расходов (хранятся в этом браузере)
 window.kxGoSettings = () => {
-  showTab('analytics');
+  showTab('limits');
   const c = document.getElementById('settings');
   if (c) c.scrollIntoView({behavior: 'smooth', block: 'start'});
 };
@@ -1158,6 +1183,8 @@ live('tabel-cal', (tbl) => {
     tb.append(tr);
   });
   tbl.append(tb);
+  const thToday = tbl.querySelector('th.td'), sc = tbl.closest('.scroll');
+  if (thToday && sc && sc.dataset.scrolledFor !== m) { sc.dataset.scrolledFor = m; requestAnimationFrame(() => { sc.scrollLeft = Math.max(0, thToday.offsetLeft - sc.clientWidth / 2); }); }
 });
 live('tabel-months', (tb) => {
   tb.replaceChildren();
@@ -1496,6 +1523,22 @@ if (ax) ax.onclick = () => {
     widths: [17, 22, 18, 18, 18, 34, 80]}]), 'Изменения K Hotel.xlsx');
 };
 
+// Телефон: длинные пояснения свёрнуты до двух строк, нажатие — раскрыть
+document.addEventListener('click', (e) => {
+  const sub = e.target.closest && e.target.closest('.kx .card-h .sub');
+  if (sub && window.matchMedia('(max-width: 640px)').matches) sub.classList.toggle('open');
+});
+// Телефон: таблицы с классом cards-m показываются карточками, подписи берутся из заголовков
+const labelCards = (tbl) => {
+  const heads = [...tbl.querySelectorAll('thead th')].map((th) => th.textContent.trim());
+  tbl.querySelectorAll('tbody tr').forEach((tr) => [...tr.children].forEach((c, i) => { if (!c.dataset.l && heads[i]) c.dataset.l = heads[i]; }));
+};
+document.querySelectorAll('.kx table.cards-m').forEach((tbl) => {
+  const tb = tbl.querySelector('tbody'); if (!tb) return;
+  new MutationObserver(() => labelCards(tbl)).observe(tb, {childList: true});
+  labelCards(tbl);
+});
+
 // «Персонал»: подразделы
 let tabelSubCur = 'cal';
 try { tabelSubCur = localStorage.getItem('kx-tabel-sub') || 'cal'; } catch (e) {}
@@ -1515,8 +1558,9 @@ window.addEventListener('beforeprint', () => document.querySelectorAll('#tab-tab
 window.addEventListener('afterprint', applyTabelSub);
 
 // Вкладка «Доступы» (только владелец): роли с разделами и роль каждого сотрудника
-const SECTIONS = [['overview', 'Обзор'], ['rooms', 'Сводка'], ['anom', 'Нестыковки'], ['income', 'Откуда деньги'], ['expenses', 'Расходы'], ['avans', 'Авансы и выдачи'],
-  ['tabel', 'Персонал: всё (табель, зарплата, штатное)'], ['tabel_cal', 'Персонал: только календарь смен'], ['week', 'Неделя'], ['analytics', 'Аналитика']];
+const SECTIONS = [['overview', 'Обзор'], ['anom', 'Нестыковки (и сверка смен)'], ['income', 'Поступления'], ['expenses', 'Расходы'], ['avans', 'Авансы и выдачи'],
+  ['week', 'Аналитика: неделя'], ['analytics', 'Аналитика: прогноз и кассиры'], ['rooms', 'Номера'],
+  ['tabel', 'Персонал: всё (табель, зарплата, штатное)'], ['tabel_cal', 'Персонал: только календарь смен']];
 const SECT_NAME = new Map(SECTIONS);
 let accRows = [], accRoles = [], accDirty = new Map(), accRoleDirty = new Map();
 const accState = () => {
