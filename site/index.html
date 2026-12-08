@@ -365,7 +365,7 @@
 </div>
 
 <div class="card" id="tabel-cal">
-<div class="card-h"><div><h2>Календарь смен</h2><p class="sub">Нажмите на клетку, чтобы поставить смену, выходной или стажировку.<span class="mgr-only"> Нажмите на имя, чтобы изменить данные или убрать сотрудника из месяца.</span> В клетке — часы смены; серым — выходной, фиолетовым — стажировка, оранжевым — пометка.</p></div>
+<div class="card-h"><div><h2>Календарь смен</h2><p class="sub">Нажмите на клетку, чтобы поставить смену, выходной или стажировку.<span class="mgr-only"> Нажмите на имя, чтобы изменить данные или убрать сотрудника из месяца.</span> В клетке — часы смены; серым — выходной, фиолетовым — стажировка, красным «ув» — уволен(а), оранжевым — пометка.</p></div>
 <div class="card-tools noprint"><button type="button" class="btn" id="tabel-add-person">+ Сотрудник</button><button type="button" class="btn" id="tabel-add-month">+ Новый месяц</button></div></div>
 <div class="scroll"><table class="tcal" data-draw="tabel-cal" data-source="tabsum"></table></div>
 <p class="note" data-draw="tabel-edited" data-source="tabel"></p>
@@ -436,12 +436,12 @@
 
 <section class="tab" id="tab-access" role="tabpanel" hidden>
 <div class="card" id="access-card">
-<div class="card-h"><div><h2>Доступы</h2><p class="sub">Отметьте галочками, какие разделы видит каждый сотрудник, и нажмите «Сохранить». Сотрудник увидит новые разделы, когда обновит страницу. Разделы «Доступы» и «Изменения» видите только вы.</p></div>
+<div class="card-h"><div><h2>Доступы</h2><p class="sub">Сначала отметьте, какие разделы видит каждая роль (бухгалтер, ресепшен, старший менеджер housekeeping), затем выберите роль каждому сотруднику и нажмите «Сохранить». Сотрудник увидит изменения, когда обновит страницу. «Доступы» и «Изменения» видите только вы.</p></div>
 <div class="card-tools noprint"><span class="acc-state" id="acc-state" aria-live="polite"></span><button type="button" class="btn primary" id="acc-save" disabled>Сохранить</button></div></div>
 <div class="acc-list" id="acc-list"><p class="empty-msg">Загружаем…</p></div>
 <details class="acc-help"><summary>Как добавить нового сотрудника</summary>
 <p>Логин и пароль создаются на компьютере владельца командой (пароль вводится в терминале и нигде не показывается):</p>
-<pre>python3 scripts/users.py add aigul --name "Айгуль, старшая housekeeping" --role reception</pre>
+<pre>python3 scripts/users.py add aigul --name "Айгуль, старшая housekeeping" --role housekeeping</pre>
 <p>После этого сотрудник появится в этом списке, и здесь можно отметить нужные разделы. «Закрыть доступ» убирает человека из списка: войти он больше не сможет.</p>
 </details>
 </div>
@@ -456,7 +456,7 @@
 </div></div>
 <div class="afilters audf">
 <label class="pick"><span class="vh">Кто</span><select id="audit-who" class="dash-select"><option value="">Все сотрудники</option></select></label>
-<label class="pick"><span class="vh">Раздел</span><select id="audit-sec" class="dash-select"><option value="">Все разделы</option><option value="timesheet">Табель</option><option value="staff">Штатное расписание</option><option value="anom_status">Нестыковки</option><option value="allowed_emails">Доступ</option><option value="site">Входы на сайт</option></select></label>
+<label class="pick"><span class="vh">Раздел</span><select id="audit-sec" class="dash-select"><option value="">Все разделы</option><option value="timesheet">Табель</option><option value="staff">Штатное расписание</option><option value="anom_status">Нестыковки</option><option value="allowed_emails">Доступ</option><option value="access_roles">Роли доступа</option><option value="site">Входы на сайт</option></select></label>
 <label class="find"><span class="vh">Поиск</span><input type="search" class="search" id="audit-q" placeholder="Поиск: имя, сотрудник, день"></label>
 </div>
 <div class="scroll">

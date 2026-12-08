@@ -1150,8 +1150,8 @@ live('tabel-cal', (tbl) => {
       cell.tabIndex = 0; cell.setAttribute('role', 'button');
       cell.onclick = () => dayMenu(cell, r, i, raw);
       cell.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); dayMenu(cell, r, i, raw); } };
-      cell.textContent = c.kind === 'work' ? String(raw).trim() : c.kind === 'off' ? '·' : c.kind === 'train' ? 'стж' : c.kind === 'mark' ? '!' : '';
-      cell.title = i + ' ' + MONG[+m.slice(5) - 1] + ': ' + (c.kind === 'work' ? c.hours + ' ч' : c.kind === 'off' ? 'выходной' : c.kind === 'train' ? 'стажировка' : c.kind === 'mark' ? c.text : 'не заполнено');
+      cell.textContent = c.kind === 'work' ? String(raw).trim() : c.kind === 'off' ? '·' : c.kind === 'train' ? 'стж' : c.kind === 'fired' ? 'ув' : c.kind === 'mark' ? '!' : '';
+      cell.title = i + ' ' + MONG[+m.slice(5) - 1] + ': ' + (c.kind === 'work' ? c.hours + ' ч' : c.kind === 'off' ? 'выходной' : c.kind === 'train' ? 'стажировка' : c.kind === 'fired' ? 'уволен(а)' : c.kind === 'mark' ? c.text : 'не заполнено');
       tr.append(cell);
     }
     const cs = document.createElement('td'); cs.className = 'num'; cs.textContent = String(r.shifts); tr.append(cs);
@@ -1243,8 +1243,8 @@ const dayMenu = (cell, r, day, raw) => {
   };
   openPop(cell, r.name + ', ' + day + ' ' + MONG[+r.month.slice(5) - 1] + ' ' + r.month.slice(0, 4), (pp) => {
     const g = document.createElement('div'); g.className = 'pg';
-    [['12', '12 ч'], ['9', '9 ч'], ['24', 'Сутки'], ['off', 'Выходной'], ['стж', 'Стажировка'], ['', 'Очистить']].forEach(([v, t]) =>
-      g.append(popBtn(t, v === String(raw || '').trim() ? 'on' : (v === 'off' ? 'off' : v === 'стж' ? 'tr' : v === '' ? 'clr' : ''), () => save(v))));
+    [['12', '12 ч'], ['9', '9 ч'], ['24', 'Сутки'], ['off', 'Выходной'], ['стж', 'Стажировка'], ['уволен(а)', 'Уволен(а)'], ['', 'Очистить']].forEach(([v, t]) =>
+      g.append(popBtn(t, v === String(raw || '').trim() ? 'on' : (v === 'off' ? 'off' : v === 'стж' ? 'tr' : v === 'уволен(а)' ? 'fr' : v === '' ? 'clr' : ''), () => save(v))));
     pp.append(g);
     const l = document.createElement('div'); l.className = 'pl'; l.textContent = 'Другое: часы (например 8 или 5+12) или пометка'; pp.append(l);
     popInput(pp, {value: String(raw || '').trim(), placeholder: 'например, 8 или больничный', ok: 'OK'}, save);
@@ -1390,12 +1390,12 @@ if (staffAdd) staffAdd.onclick = async () => {
 };
 
 // Вкладка «Изменения» (только владелец)
-const AUD_TBL = {timesheet: 'Табель', staff: 'Штатное расписание', anom_status: 'Нестыковки', allowed_emails: 'Доступ', site: 'Вход на сайт'};
+const AUD_TBL = {timesheet: 'Табель', staff: 'Штатное расписание', anom_status: 'Нестыковки', allowed_emails: 'Доступ', access_roles: 'Роли доступа', site: 'Вход на сайт'};
 const AUD_ACT = {INSERT: 'Добавил(а)', UPDATE: 'Изменил(а)', DELETE: 'Удалил(а)', 'Вход': 'Вошёл(ла) на сайт'};
 const AUD_F = {name: 'ФИО', full_name: 'ФИО', position: 'Должность', norm_hours: 'Норма, ч', advance: 'Аванс', note: 'Примечание', month: 'Месяц', days: 'Дни',
   rate_count: 'Ставок', shift_rate: 'Ставка за смену', salary: 'Оклад', schedule: 'График', hired: 'Дата приёма', phone: 'Телефон', status: 'Статус', key: 'Нестыковка',
-  email: 'Логин', role: 'Роль'};
-const ROLE_RU = {owner: 'владелец', manager: 'бухгалтер', reception: 'ресепшен'};
+  email: 'Логин', role: 'Роль', perms: 'Разделы'};
+const ROLE_RU = {owner: 'владелец', manager: 'бухгалтер', accountant: 'бухгалтер', reception: 'ресепшен', housekeeping: 'старший менеджер housekeeping', custom: 'своя настройка'};
 let audRows = [], audPeople = new Map(), audLoaded = false, audEnd = false;
 const audWho = (e) => { const p = audPeople.get(String(e || '').toLowerCase()); return p && p.note ? p.note : whoLogin(e) || '—'; };
 const audKeyText = () => {
@@ -1468,57 +1468,108 @@ if (ax) ax.onclick = () => {
     widths: [17, 22, 18, 18, 18, 34, 80]}]), 'Изменения K Hotel.xlsx');
 };
 
-// Вкладка «Доступы» (только владелец)
+// Вкладка «Доступы» (только владелец): роли с разделами и роль каждого сотрудника
 const SECTIONS = [['overview', 'Обзор'], ['rooms', 'Сводка'], ['anom', 'Нестыковки'], ['income', 'Откуда деньги'], ['expenses', 'Расходы'], ['avans', 'Авансы и выдачи'],
   ['tabel', 'Табель полностью (отчёты, зарплата, штатное)'], ['tabel_cal', 'Табель: только календарь смен'], ['week', 'Неделя'], ['analytics', 'Аналитика']];
-const PRESETS = [['Все разделы', SECTIONS.map((x) => x[0]).filter((x) => x !== 'tabel_cal')], ['Только календарь табеля', ['tabel_cal']], ['Снять все', []]];
-let accRows = [], accDirty = new Map();
+const SECT_NAME = new Map(SECTIONS);
+let accRows = [], accRoles = [], accDirty = new Map(), accRoleDirty = new Map();
 const accState = () => {
+  const n = accDirty.size + accRoleDirty.size;
   const st = document.getElementById('acc-state'), sv = document.getElementById('acc-save');
-  if (sv) sv.disabled = !accDirty.size;
-  if (st) st.textContent = accDirty.size ? 'Есть несохранённые изменения: ' + accDirty.size : '';
+  if (sv) sv.disabled = !n;
+  if (st) st.textContent = n ? 'Есть несохранённые изменения: ' + n : '';
 };
+const permGrid = (perms, onChange) => {
+  const grid = document.createElement('div'); grid.className = 'acc-grid';
+  SECTIONS.forEach(([id, label]) => {
+    const l = document.createElement('label'); l.className = 'chk acc-chk';
+    const cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = perms.includes(id);
+    cb.onchange = () => {
+      let p = perms.filter((x) => x !== id);
+      if (cb.checked) { p.push(id); if (id === 'tabel') p = p.filter((x) => x !== 'tabel_cal'); if (id === 'tabel_cal') p = p.filter((x) => x !== 'tabel'); }
+      onChange(p);
+    };
+    const sp = document.createElement('span'); sp.textContent = label;
+    l.append(cb, sp); grid.append(l);
+  });
+  return grid;
+};
+const sameSet = (a, b) => JSON.stringify([...(a || [])].sort()) === JSON.stringify([...(b || [])].sort());
+const roleCur = (r) => accRoleDirty.get(r.key) || {name: r.name, perms: r.perms || []};
 const accRender = () => {
   const box = document.getElementById('acc-list'); if (!box) return;
   box.replaceChildren();
-  if (!accRows.length) { const p = document.createElement('p'); p.className = 'empty-msg'; p.textContent = 'Список пуст.'; box.append(p); return; }
+  // Роли
+  const h1 = document.createElement('h3'); h1.className = 'rh acc-sec'; h1.textContent = 'Роли и их разделы'; box.append(h1);
+  const p1 = document.createElement('p'); p1.className = 'sub acc-sec'; p1.textContent = 'Отметьте, что видит каждая роль. Все сотрудники с этой ролью получат одинаковый доступ.'; box.append(p1);
+  accRoles.forEach((r) => {
+    const cur = roleCur(r);
+    const card = document.createElement('div'); card.className = 'acc-person acc-role' + (accRoleDirty.has(r.key) ? ' dirty' : '');
+    const nl = document.createElement('label'); nl.className = 'acc-note';
+    const ns = document.createElement('span'); ns.textContent = 'Название роли';
+    const ni = document.createElement('input'); ni.type = 'text'; ni.value = cur.name;
+    const setR = (name, perms) => {
+      if (name === r.name && sameSet(perms, r.perms)) accRoleDirty.delete(r.key); else accRoleDirty.set(r.key, {name, perms});
+      accRender(); accState();
+    };
+    ni.onchange = () => setR(ni.value.trim() || r.name, cur.perms);
+    nl.append(ns, ni); card.append(nl);
+    const users = accRows.filter((u) => (accDirty.get(u.email) || u).role === r.key).length;
+    const cnt = document.createElement('small'); cnt.className = 'acc-cnt'; cnt.textContent = users ? 'Сотрудников с этой ролью: ' + users : 'Пока ни у кого нет этой роли';
+    card.append(cnt, permGrid(cur.perms, (p) => setR(cur.name, p)));
+    box.append(card);
+  });
+  const addR = document.createElement('div'); addR.className = 'acc-person acc-add';
+  const ab = document.createElement('button'); ab.type = 'button'; ab.className = 'btn'; ab.textContent = '+ Новая роль';
+  ab.onclick = async () => {
+    const name = prompt('Название новой роли, например «Администратор» или «Шеф-повар»:');
+    if (!name || !name.trim()) return;
+    try { accRoles.push(await window.kxAccess.addRole({key: 'r' + Date.now().toString(36), name: name.trim(), perms: [], sort: accRoles.length + 1})); accRender(); } catch (e) { fail(e); }
+  };
+  addR.append(ab); box.append(addR);
+  // Сотрудники
+  const h2 = document.createElement('h3'); h2.className = 'rh acc-sec'; h2.textContent = 'Сотрудники'; box.append(h2);
+  const p2 = document.createElement('p'); p2.className = 'sub acc-sec'; p2.textContent = 'Выберите роль каждому. «Своя настройка» — отметить разделы для одного человека отдельно.'; box.append(p2);
   accRows.forEach((u) => {
-    const cur = accDirty.get(u.email) || {perms: u.perms || [], note: u.note || ''};
+    const cur = accDirty.get(u.email) || {note: u.note || '', role: u.role, perms: u.perms || []};
     const card = document.createElement('div'); card.className = 'acc-person' + (accDirty.has(u.email) ? ' dirty' : '');
     const head = document.createElement('div'); head.className = 'acc-h';
     head.append(person(cur.note || whoLogin(u.email)));
     const lg = document.createElement('small'); lg.textContent = u.email.endsWith('@kassa.khotel') ? 'логин: ' + whoLogin(u.email) : 'вход по почте: ' + u.email;
-    head.append(lg);
-    card.append(head);
+    head.append(lg); card.append(head);
     if (u.role === 'owner') {
-      const p = document.createElement('p'); p.className = 'sub'; p.textContent = 'Владелец: видит все разделы, «Доступы» и «Изменения». Менять нельзя.';
+      const p = document.createElement('p'); p.className = 'sub'; p.textContent = 'Владелец: видит все разделы, «Доступы» и «Изменения».';
       card.append(p); box.append(card); return;
     }
-    const set = (perms, note) => {
-      const same = JSON.stringify([...perms].sort()) === JSON.stringify([...(u.perms || [])].sort()) && note === (u.note || '');
-      if (same) accDirty.delete(u.email); else accDirty.set(u.email, {perms, note});
+    const set = (patch) => {
+      const n = Object.assign({}, cur, patch);
+      if (n.note === (u.note || '') && n.role === u.role && sameSet(n.perms, u.perms)) accDirty.delete(u.email); else accDirty.set(u.email, n);
       accRender(); accState();
     };
     const nl = document.createElement('label'); nl.className = 'acc-note';
     const ns = document.createElement('span'); ns.textContent = 'Имя и должность';
     const ni = document.createElement('input'); ni.type = 'text'; ni.value = cur.note; ni.placeholder = 'например, Айгуль, старшая housekeeping';
-    ni.onchange = () => set(cur.perms, ni.value.trim());
+    ni.onchange = () => set({note: ni.value.trim()});
     nl.append(ns, ni); card.append(nl);
-    const grid = document.createElement('div'); grid.className = 'acc-grid';
-    SECTIONS.forEach(([id, label]) => {
-      const l = document.createElement('label'); l.className = 'chk acc-chk';
-      const cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = cur.perms.includes(id);
-      cb.onchange = () => {
-        let p = cur.perms.filter((x) => x !== id);
-        if (cb.checked) { p.push(id); if (id === 'tabel') p = p.filter((x) => x !== 'tabel_cal'); if (id === 'tabel_cal') p = p.filter((x) => x !== 'tabel'); }
-        set(p, cur.note);
-      };
-      const sp = document.createElement('span'); sp.textContent = label;
-      l.append(cb, sp); grid.append(l);
-    });
-    card.append(grid);
+    const rl = document.createElement('label'); rl.className = 'acc-note';
+    const rs = document.createElement('span'); rs.textContent = 'Роль';
+    const sel = document.createElement('select'); sel.className = 'acc-sel';
+    accRoles.forEach((r) => { const o = document.createElement('option'); o.value = r.key; o.textContent = roleCur(r).name; o.selected = cur.role === r.key; sel.append(o); });
+    const oc = document.createElement('option'); oc.value = 'custom'; oc.textContent = 'Своя настройка'; oc.selected = cur.role === 'custom' || !accRoles.some((r) => r.key === cur.role); sel.append(oc);
+    sel.onchange = () => {
+      const r = accRoles.find((x) => x.key === sel.value);
+      set({role: sel.value, perms: sel.value === 'custom' ? (r ? roleCur(r).perms : cur.perms.length ? cur.perms : (accRoles.find((x) => x.key === cur.role) ? roleCur(accRoles.find((x) => x.key === cur.role)).perms : [])) : cur.perms});
+    };
+    rl.append(rs, sel); card.append(rl);
+    const role = accRoles.find((r) => r.key === cur.role);
+    if (cur.role === 'custom' || !role) card.append(permGrid(cur.perms, (p) => set({perms: p})));
+    else {
+      const list = roleCur(role).perms.map((x) => SECT_NAME.get(x) || x);
+      const p = document.createElement('p'); p.className = 'acc-sum';
+      p.textContent = list.length ? 'Видит: ' + list.join(', ') + '.' : 'У этой роли пока нет разделов.';
+      card.append(p);
+    }
     const act = document.createElement('div'); act.className = 'acc-act';
-    PRESETS.forEach(([t, p]) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn sm'; b.textContent = t; b.onclick = () => set([...p], cur.note); act.append(b); });
     const del = document.createElement('button'); del.type = 'button'; del.className = 'link danger'; del.textContent = 'Закрыть доступ';
     del.onclick = async () => {
       if (!confirm('Закрыть доступ для «' + (u.note || whoLogin(u.email)) + '»? Войти на сайт он(а) больше не сможет. Вернуть доступ можно командой users.py.')) return;
@@ -1530,8 +1581,8 @@ const accRender = () => {
 };
 const accLoad = async () => {
   if (!window.kxAccess) return;
-  try { accRows = await window.kxAccess.list(); } catch (e) { fail(e); }
-  accDirty = new Map(); accRender(); accState();
+  try { [accRows, accRoles] = await Promise.all([window.kxAccess.list(), window.kxAccess.roles()]); } catch (e) { fail(e); }
+  accDirty = new Map(); accRoleDirty = new Map(); accRender(); accState();
 };
 window.kxAccessOpen = () => { if (window.kxRole === 'owner') accLoad(); };
 const accSave = document.getElementById('acc-save');
@@ -1539,15 +1590,19 @@ if (accSave) accSave.onclick = async () => {
   accSave.disabled = true;
   const st = document.getElementById('acc-state'); if (st) st.textContent = 'Сохраняем…';
   try {
+    for (const [key, v] of accRoleDirty) {
+      const row = await window.kxAccess.saveRole(key, {name: v.name, perms: v.perms});
+      accRoles = accRoles.map((x) => (x.key === key ? row : x));
+    }
     for (const [email, v] of accDirty) {
-      const row = await window.kxAccess.save(email, {perms: v.perms, note: v.note || null});
+      const row = await window.kxAccess.save(email, {note: v.note || null, role: v.role, perms: v.perms});
       accRows = accRows.map((x) => (x.email === email ? row : x));
     }
-    accDirty = new Map(); accRender(); accState();
-    if (st) { st.textContent = 'Сохранено'; setTimeout(() => { if (!accDirty.size) st.textContent = ''; }, 3000); }
+    accDirty = new Map(); accRoleDirty = new Map(); accRender(); accState();
+    if (st) { st.textContent = 'Сохранено'; setTimeout(() => { if (!accDirty.size && !accRoleDirty.size) st.textContent = ''; }, 3000); }
   } catch (e) { fail(e); accState(); }
 };
-window.addEventListener('beforeunload', (e) => { if (accDirty.size) { e.preventDefault(); e.returnValue = ''; } });
+window.addEventListener('beforeunload', (e) => { if (accDirty.size || accRoleDirty.size) { e.preventDefault(); e.returnValue = ''; } });
 
 // Вкладка «Авансы и выдачи»
 dash.draw('avans-rows', (tb) => {

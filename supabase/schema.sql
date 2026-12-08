@@ -324,3 +324,22 @@ $$;
 grant update (perms, note), delete on public.allowed_emails to authenticated;
 create policy "owner update" on public.allowed_emails for update to authenticated using ((select private.is_owner())) with check ((select private.is_owner()));
 create policy "owner delete" on public.allowed_emails for delete to authenticated using ((select private.is_owner()) and role <> 'owner');
+
+-- ===== Роли доступа (09.12.2026) =====
+create table if not exists public.access_roles (
+  key text primary key, name text not null, perms text[] not null default '{}', sort int not null default 0,
+  updated_by text, updated_at timestamptz not null default now());
+insert into public.access_roles(key, name, perms, sort) values
+  ('accountant', 'Бухгалтер', array['overview','rooms','anom','income','expenses','avans','tabel','week','analytics'], 1),
+  ('reception', 'Ресепшен', array['tabel_cal'], 2),
+  ('housekeeping', 'Старший менеджер housekeeping', array['tabel_cal'], 3)
+on conflict (key) do nothing;
+-- RLS: читает и меняет только владелец; триггеры stamp_edit и audit.
+-- allowed_emails.role: 'owner' | ключ роли | 'custom' (тогда разделы из allowed_emails.perms).
+create or replace function private.has_perm(p text[]) returns boolean language sql stable security definer set search_path = '' as $$
+  select coalesce((
+    select a.role = 'owner' or (case when a.role = 'custom' or r.key is null then a.perms else r.perms end) && p
+      from public.allowed_emails a left join public.access_roles r on r.key = a.role
+     where a.email = lower(coalesce(auth.jwt() ->> 'email', ''))), false);
+$$;
+-- public.my_access(): свой email, подпись, роль, название роли и действующие разделы (для сайта).

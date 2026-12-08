@@ -2,8 +2,9 @@
 """Доступ сотрудников к отчёту «Касса K Hotel»: логин и пароль.
 
   python3 scripts/users.py add elnura --name "Эльнура, бухгалтер"   добавить (пароль спросит)
-  python3 scripts/users.py add burul --name "Бурул" --role reception   ресепшен: видит только календарь табеля
-  python3 scripts/users.py role burul manager                         поменять роль (owner, manager, reception)
+  python3 scripts/users.py add burul --name "Бурул" --role reception   ресепшен
+  python3 scripts/users.py add aigul --name "Айгуль" --role housekeeping   старший менеджер housekeeping
+  python3 scripts/users.py role burul accountant                      поменять роль
 Какие разделы видит сотрудник, владелец меняет галочками на сайте: вкладка «Доступы».
   python3 scripts/users.py password elnura                           задать новый пароль
   python3 scripts/users.py remove elnura                             убрать доступ
@@ -23,10 +24,11 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DOMAIN = "kassa.khotel"
-ROLES = ("owner", "manager", "reception")
+ROLES = ("accountant", "reception", "housekeeping", "custom", "manager", "owner")
 # Разделы сайта по умолчанию; дальше владелец меняет их галочками во вкладке «Доступы»
-PERMS = {"owner": [], "manager": ["overview", "rooms", "anom", "income", "expenses", "avans", "tabel", "week", "analytics"], "reception": ["tabel_cal"]}
-ROLE_RU = {"owner": "владелец", "manager": "все разделы (по умолчанию)", "reception": "только календарь табеля (по умолчанию)"}
+PERMS = {}
+ROLE_RU = {"owner": "владелец", "accountant": "бухгалтер", "manager": "бухгалтер", "reception": "ресепшен",
+           "housekeeping": "старший менеджер housekeeping", "custom": "своя настройка"}
 LOGIN_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{2,31}$")
 
 
@@ -79,12 +81,12 @@ class Admin:
 
     def allow(self, email, note, role="manager"):
         self.call("POST", "/rest/v1/allowed_emails", "добавить в список доступа",
-                  params={"on_conflict": "email"}, data=json.dumps({"email": email, "note": note, "role": role, "perms": PERMS.get(role, [])}),
+                  params={"on_conflict": "email"}, data=json.dumps({"email": email, "note": note, "role": "accountant" if role == "manager" else role, "perms": []}),
                   headers={"Prefer": "resolution=merge-duplicates,return=minimal"})
 
     def set_role(self, email, role):
         self.call("PATCH", "/rest/v1/allowed_emails", "поменять роль",
-                  params={"email": "eq." + email}, data=json.dumps({"role": role}), headers={"Prefer": "return=minimal"})
+                  params={"email": "eq." + email}, data=json.dumps({"role": "accountant" if role == "manager" else role}), headers={"Prefer": "return=minimal"})
 
     def disallow(self, email):
         self.call("DELETE", "/rest/v1/allowed_emails", "убрать из списка доступа",
@@ -123,8 +125,8 @@ def main():
     a = sub.add_parser("add", help="добавить сотрудника с логином и паролем")
     a.add_argument("login")
     a.add_argument("--name", default="", help="кто это, для списка (например «Эльнура, бухгалтер»)")
-    a.add_argument("--role", default="manager", choices=ROLES,
-                   help="owner — всё и журнал изменений; manager — всё кроме журнала; reception — только календарь табеля")
+    a.add_argument("--role", default="accountant", choices=ROLES,
+                   help="accountant — бухгалтер, reception — ресепшен, housekeeping — старший менеджер housekeeping, custom — разделы отмечаются на сайте; что видит каждая роль, владелец задаёт во вкладке «Доступы»")
     rl = sub.add_parser("role", help="поменять роль: owner, manager или reception")
     rl.add_argument("login")
     rl.add_argument("role", choices=ROLES)
@@ -134,7 +136,7 @@ def main():
     e = sub.add_parser("add-email", help="доступ по ссылке на настоящую почту")
     e.add_argument("email")
     e.add_argument("--name", default="")
-    e.add_argument("--role", default="manager", choices=ROLES)
+    e.add_argument("--role", default="accountant", choices=ROLES)
     args = ap.parse_args()
     load_env()
     adm = Admin()

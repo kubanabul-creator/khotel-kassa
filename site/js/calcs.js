@@ -552,6 +552,7 @@ window.kxCell = (v) => {
   if (!t) return {kind: 'empty', hours: 0};
   if (t === 'off' || t === 'вых' || t === 'в') return {kind: 'off', hours: 0};
   if (/^[cс]т/.test(t)) return {kind: 'train', hours: 0};
+  if (/^увол/.test(t)) return {kind: 'fired', hours: 0};
   if (/^[\d.,+\s]+$/.test(t)) { const h = t.split('+').reduce((a, x) => a + (parseFloat(x.replace(',', '.')) || 0), 0); return h > 0 ? {kind: 'work', hours: h} : {kind: 'off', hours: 0}; }
   return {kind: 'mark', hours: 0, text: String(v).trim()};
 };
@@ -591,16 +592,17 @@ dash.calc('tabsum', {
   description: 'По каждому сотруднику и месяцу: рабочих дней, смен (часы ÷ норма), часов, выходных, стажировок, пометок; «Кол-во смен» и аванс из таблицы.',
   inputs: ['tabel'],
   fn: (rows) => rows.map((r) => {
-    const norm = +r.norm_hours || 12, o = {work: 0, off: 0, train: 0, mark: 0, empty: 0, hours: 0, marks: [], done: 0, done_h: 0};
+    const norm = +r.norm_hours || 12, o = {work: 0, off: 0, train: 0, fired: 0, mark: 0, empty: 0, hours: 0, marks: [], done: 0, done_h: 0};
     const today = window.kxToday ? window.kxToday() : '9999';
     for (let d = 1; d <= (r.ndays || 31); d++) {
       const c = window.kxCell((r.days || {})[String(d)]);
       o[c.kind]++; o.hours += c.hours;
       if (c.kind === 'work' && r.month + '-' + String(d).padStart(2, '0') <= today) { o.done++; o.done_h += c.hours; }
       if (c.kind === 'mark') o.marks.push(d + ': ' + c.text);
+      if (c.kind === 'fired' && !o.fired_day) { o.fired_day = d; o.marks.unshift('уволен(а) с ' + d + ' числа'); }
     }
     return {id: r.id, month: r.month, row_no: r.row_no, name: r.name, position: r.position || '', norm, days: r.days || {}, ndays: r.ndays || 31,
-      work: o.work, done: o.done, done_shifts: Math.round(o.done_h / norm * 100) / 100, off: o.off, train: o.train, mark: o.mark, empty: o.empty, hours: o.hours, shifts: Math.round(o.hours / norm * 100) / 100,
+      fired: o.fired, work: o.work, done: o.done, done_shifts: Math.round(o.done_h / norm * 100) / 100, off: o.off, train: o.train, mark: o.mark, empty: o.empty, hours: o.hours, shifts: Math.round(o.hours / norm * 100) / 100,
       sheet_total: r.sheet_total == null ? null : +r.sheet_total, advance: r.advance == null ? null : +r.advance, note: r.note || '', marks: o.marks,
       key: window.kxNameKey(r.name)};
   })

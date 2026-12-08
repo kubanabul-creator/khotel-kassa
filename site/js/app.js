@@ -100,7 +100,10 @@
   const one = async (q) => { const {data, error} = await q; if (error) throw error; return data; };
   window.kxAccess = {
     list: () => one(sb.from('allowed_emails').select('email,note,role,perms,added_at').order('added_at')),
+    roles: () => one(sb.from('access_roles').select('*').order('sort')),
     save: (email, patch) => one(sb.from('allowed_emails').update(patch).eq('email', email).select().single()),
+    saveRole: (key, patch) => one(sb.from('access_roles').update(patch).eq('key', key).select().single()),
+    addRole: (row) => one(sb.from('access_roles').insert(row).select().single()),
     remove: (email) => one(sb.from('allowed_emails').delete().eq('email', email))
   };
   window.kxAudit = {
@@ -170,7 +173,8 @@
   let current = null;
   const enter = async (session) => {
     if (current === session.user.id) return;
-    const {data, error} = await sb.from('allowed_emails').select('email,role,note,perms').eq('email', (session.user.email || '').toLowerCase()).limit(1);
+    const {data: me, error} = await sb.rpc('my_access');
+    const data = me ? [me] : null;
     if (error || !data || !data.length) {
       await sb.auth.signOut();
       show('auth');
@@ -178,7 +182,8 @@
       return;
     }
     current = session.user.id;
-    window.kxRole = data[0].role || 'manager';
+    window.kxRole = data[0].role || 'custom';
+    window.kxRoleName = data[0].role_name || '';
     const ALL = ['overview', 'rooms', 'anom', 'income', 'expenses', 'avans', 'tabel', 'week', 'analytics'];
     window.kxPerms = window.kxRole === 'owner' ? ALL.concat('audit', 'access') : (data[0].perms || []);
     const P = window.kxPerms, has = (...x) => x.some((k) => P.includes(k));

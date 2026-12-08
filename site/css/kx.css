@@ -443,3 +443,13 @@ html,body{margin:0;padding:0}
 @media(max-width:640px){.kx .acc-list{grid-template-columns:minmax(0,1fr)}.kx .acc-h small{padding-left:0}}
 @media(max-width:640px){.kx .agroups{flex-wrap:wrap;overflow:visible}.kx .agroups button{height:32px;padding:0 10px;font-size:13px}.kx .audf .pick{flex:1 1 100%}}
 .kx[data-tcal="1"] #tabel-card .sub{display:none}
+.kx .tcal td.k-fired{background:color-mix(in srgb,var(--red) 16%,var(--panel));color:var(--red);font-size:10.5px}
+.kx .kx-pop .pb.fr{color:var(--red)}
+.kx .kx-pop .pg{grid-template-columns:repeat(3,minmax(0,1fr))}
+.kx .acc-sec{grid-column:1/-1;margin:6px 0 0}
+.kx p.acc-sec{margin:0 0 4px}
+.kx .acc-role{background:color-mix(in srgb,var(--blue) 4%,var(--panel))}
+.kx .acc-cnt{color:var(--muted);font-size:12.5px}
+.kx .acc-sel{font:inherit;font-size:14px;font-weight:600;padding:8px 10px;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--ink)}
+.kx .acc-sum{margin:0;font-size:13.5px;color:var(--muted);line-height:1.45}
+.kx .acc-add{align-items:flex-start;justify-content:center;border-style:dashed}
