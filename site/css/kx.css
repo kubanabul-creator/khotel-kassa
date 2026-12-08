@@ -276,3 +276,4 @@ html,body{margin:0;padding:0}
 .kx #anom-list td:nth-child(4),.kx #anom-list td:nth-child(6){white-space:nowrap}
 .kx #anom-list td:nth-child(3),.kx #anom-list td:nth-child(5){white-space:normal}
 @media print{.kx .stsel{border:0;background:none;padding:0;appearance:none;-webkit-appearance:none}.kx .afilters{display:none}}
+/* конец стилей статусов нестыковок */
