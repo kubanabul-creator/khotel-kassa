@@ -249,3 +249,10 @@ html,body{margin:0;padding:0}
 .kx .rgrid{grid-template-columns:repeat(4,minmax(0,1fr))}
 .kx .rstats .stat{break-inside:avoid}
 }
+.kx .rkpis{grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-bottom:6px}
+@container (min-width:1100px){.kx .rkpis{grid-template-columns:repeat(6,minmax(0,1fr))}}
+@container (max-width:560px){.kx .rkpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.kx .kpi.rk{background:var(--soft);border-radius:16px;padding:16px}
+.kx .kpi.rk .ic{width:46px;height:46px}
+.kx .kpi.rk .ic svg.i{width:22px;height:22px}
+@media print{.kx .kpi.rk{break-inside:avoid;border:1px solid var(--line)}.kx .ic{-webkit-print-color-adjust:exact;print-color-adjust:exact}}

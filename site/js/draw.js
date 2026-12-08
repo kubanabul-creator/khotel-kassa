@@ -559,14 +559,28 @@ const roomsStatsInto = (el, day) => {
   if (d.status !== 'ok') { el.textContent = d.status === 'error' ? 'Не удалось загрузить сводку.' : '—'; return; }
   if (!day) { el.textContent = 'В таблице сводки пока нет листов.'; return; }
   const t = roomsTotals(roomsOf(day));
-  [['Загрузка', pct(t.load), t.busy + ' из ' + (t.busy + t.free) + ' номеров'], ['Гостей', fmt(t.pax), 'проживают'],
-   ['Свободно', fmt(t.free), t.fix ? 'и ' + t.fix + ' на ремонте' : 'номеров'], ['Завтраков', fmt(t.bf), 'по числу гостей'],
-   ['Выезжают', fmt(t.out), 'в этот день'], ['Заезжают', fmt(t.arr), 'в этот день']].forEach(([l, v, sub]) => {
-    const st = document.createElement('div'); st.className = 'stat';
-    const a = document.createElement('div'); a.className = 'l'; a.textContent = l;
-    const b = document.createElement('div'); b.className = 'v'; b.textContent = v;
-    const c = document.createElement('div'); c.className = 's'; c.textContent = sub;
-    st.append(a, b, c); el.append(st);
+  const I = {
+    load: '<path d="M21 12a9 9 0 1 1-9-9v9z"/><path d="M15 3.5A9 9 0 0 1 20.5 9H15z"/>',
+    guests: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14.2a6.5 6.5 0 0 1 3.5 5.8"/>',
+    free: '<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l3 3M14 9l2 2"/>',
+    bf: '<path d="M4 9h13v5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5z"/><path d="M17 10h1.5a2.5 2.5 0 0 1 0 5H17"/><path d="M8 2.5c0 1.5 1 1.5 1 3M12 2.5c0 1.5 1 1.5 1 3"/>',
+    out: '<path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4"/><path d="M10 16l-4-4 4-4M6 12h10"/>',
+    in: '<path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4"/><path d="M9 8l4 4-4 4M3 12h10"/>'
+  };
+  [['load', 'blue', 'Загрузка', pct(t.load), t.busy + ' из ' + (t.busy + t.free) + ' номеров'],
+   ['guests', 'violet', 'Гостей', fmt(t.pax), 'проживают'],
+   ['free', 'green', 'Свободно', fmt(t.free), t.fix ? 'и ' + t.fix + ' на ремонте' : 'номеров'],
+   ['bf', 'amber', 'Завтраков', fmt(t.bf), 'по числу гостей'],
+   ['out', 'orange', 'Выезжают', fmt(t.out), 'в этот день'],
+   ['in', 'sky', 'Заезжают', fmt(t.arr), 'в этот день']].forEach(([ic, color, l, v, sub]) => {
+    const k = document.createElement('div'); k.className = 'kpi rk';
+    const c = document.createElement('span'); c.className = 'ic ' + color;
+    c.innerHTML = '<svg class="i" viewBox="0 0 24 24" aria-hidden="true">' + I[ic] + '</svg>';
+    const b = document.createElement('div');
+    const a1 = document.createElement('div'); a1.className = 'l'; a1.textContent = l;
+    const a2 = document.createElement('div'); a2.className = 'v'; a2.textContent = v;
+    const a3 = document.createElement('div'); a3.className = 's'; a3.textContent = sub;
+    b.append(a1, a2, a3); k.append(c, b); el.append(k);
   });
 };
 const roomErrs = (day) => { const e = dash.data('roomerr'); return e.status === 'ok' ? e.data.filter((x) => x.date === day) : null; };
