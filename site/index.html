@@ -41,6 +41,7 @@
 <button type="button" role="tab" data-tab="income" aria-selected="false"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 7V5.5A1.5 1.5 0 0 0 17.5 4H5a2 2 0 0 0 0 4h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6"/><path d="M16.5 14h.01"/></svg>Откуда деньги</button>
 <button type="button" role="tab" data-tab="expenses" aria-selected="false"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2z"/><path d="M9 8h6M9 12h6M9 16h3"/></svg>Расходы</button>
 <button type="button" role="tab" data-tab="avans" aria-selected="false"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>Авансы и выдачи</button>
+<button type="button" role="tab" data-tab="tabel" aria-selected="false"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="2.5"/><path d="M3 9h18M8 2.5v4M16 2.5v4"/><path d="M7.5 13h2M11 13h2M14.5 13h2M7.5 16.5h2M11 16.5h2"/></svg>Табель</button>
 <button type="button" role="tab" data-tab="week" aria-selected="false"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2.5"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>Неделя</button>
 <button type="button" role="tab" data-tab="analytics" aria-selected="false"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 6-6"/><path d="M16 8h4v4"/></svg>Аналитика</button>
 </nav>
@@ -319,6 +320,43 @@
 <table data-source="ops" data-row-key="n">
 <thead><tr><th data-field="day">День</th><th data-field="shift">Смена</th><th data-field="handed_by">Кассир</th><th class="num" data-field="amount">Сумма</th><th data-field="currency">Валюта</th><th data-field="note">Примечание</th></tr></thead>
 <tbody data-draw="inclist-rows"></tbody>
+</table>
+</div>
+</div>
+</section>
+
+<section class="tab" id="tab-tabel" role="tabpanel" hidden>
+<div class="card" id="tabel-card">
+<div class="card-h"><div><h2>Табель <span class="rday" data-draw="tabel-title" data-source="tabsum"></span></h2><p class="sub">Из таблицы «ТАБЕЛЬ». Смены = часы ÷ норму выхода (обычно 12 ч). «Отработано» — по сегодняшний день, «по графику» — весь месяц.</p></div>
+<div class="card-tools">
+<label class="pick" for="tabel-pick"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2.5"/><path d="M3 10h18M8 3v4M16 3v4"/></svg><span class="vh">Месяц табеля</span><select id="tabel-pick" class="dash-select"></select></label>
+<button type="button" class="btn" data-print-tab="tabel" title="Печать табеля или сохранение в PDF"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9V3h12v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M6 14h12v7H6z"/></svg>Печать / PDF</button>
+<button type="button" class="btn" id="tabel-xlsx" title="Скачать табель файлом Excel"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/><path d="M9 13l4 5M13 13l-4 5"/></svg>Скачать Excel</button>
+</div></div>
+<div class="kpis rkpis" data-draw="tabel-kpis" data-source="tabsum"></div>
+</div>
+
+<div class="card" id="tabel-people">
+<div class="card-h"><div><h2>Кто сколько работал</h2><p class="sub">Рабочие дни и смены, выходные, стажировка, аванс. «Смен в кассе» — сколько смен человек сдал по кассе за месяц; «Аванс из кассы» — сколько авансов ему выдали из кассы.</p></div></div>
+<div class="scroll">
+<table data-source="tabsum" data-row-key="id">
+<thead><tr><th data-field="name">Сотрудник</th><th data-field="position">Должность</th><th class="num" data-field="done">Отработано дней</th><th class="num" data-field="done_shifts">Отработано смен</th><th class="num" data-field="work">Дней по графику</th><th class="num" data-field="shifts">Смен по графику</th><th class="num" data-field="hours">Часов</th><th class="num" data-field="off">Выходных</th><th class="num" data-field="train">Стажировка</th><th class="num" data-field="cash_shifts">Смен в кассе</th><th class="num" data-field="advance">Аванс (табель)</th><th class="num" data-field="cash_adv">Аванс из кассы</th><th data-field="note">Примечание</th></tr></thead>
+<tbody data-draw="tabel-rows" data-source="tabsum"></tbody>
+</table>
+</div>
+</div>
+
+<div class="card" id="tabel-cal">
+<div class="card-h"><div><h2>Календарь смен</h2><p class="sub">В клетке — часы смены. Серым — выходной, фиолетовым — стажировка, оранжевым — пометка. Сегодняшний день выделен.</p></div></div>
+<div class="scroll"><table class="tcal" data-draw="tabel-cal" data-source="tabsum"></table></div>
+</div>
+
+<div class="card" id="tabel-months">
+<div class="card-h"><div><h2>По месяцам</h2><p class="sub">Нажмите на месяц, чтобы открыть его.</p></div></div>
+<div class="scroll">
+<table data-source="tabsum" data-row-key="month">
+<thead><tr><th data-field="month">Месяц</th><th class="num" data-field="people">Сотрудников</th><th class="num" data-field="work">Рабочих дней</th><th class="num" data-field="shifts">Смен</th><th class="num" data-field="hours">Часов</th><th class="num" data-field="off">Выходных</th><th class="num" data-field="advance">Авансов по табелю</th></tr></thead>
+<tbody data-draw="tabel-months" data-source="tabsum"></tbody>
 </table>
 </div>
 </div>

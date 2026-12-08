@@ -103,6 +103,10 @@
     dash.setBaseStatus('rooms', 'loading');
     dash.refresh();
     loadStatuses();
+    dash.setBaseStatus('tabel', 'loading');
+    fetchAll('timesheet', ['month', 'row_no'])
+      .then((rows) => { dash.setBase('tabel', rows); dash.refresh(); })
+      .catch((e) => { console.error(e); dash.setBaseStatus('tabel', 'error'); dash.refresh(); });
     fetchAll('rooms_daily', ['date', 'room'])
       .then((rows) => { dash.setBase('rooms', rows); dash.refresh(); })
       .catch((e) => { console.error(e); dash.setBaseStatus('rooms', 'error'); dash.refresh(); });

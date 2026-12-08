@@ -539,6 +539,26 @@ def main():
 
     if sa:
         load_rooms(db, sa, now)
+        load_tabel(db, sa, now)
+
+
+def load_tabel(db, sa, now):
+    """Табель сотрудников. Ошибка здесь не мешает загрузке кассы."""
+    import tabel
+    sid = os.environ.get("TABEL_ID", "").strip() or tabel.DEFAULT_TABEL_ID
+    year = int(os.environ.get("TABEL_START_YEAR", "").strip() or tabel.DEFAULT_START_YEAR)
+    try:
+        rows = tabel.parse(tabel.fetch(google_session(sa, False), sid), year)
+        for x in rows:
+            x["loaded_at"] = now
+        db.upsert("timesheet", rows, "id")
+        keep = {x["id"] for x in rows}
+        stale = [x for x in db.ids("timesheet", "id") if x not in keep]
+        db.delete_in("timesheet", "id", stale)
+        print("Табель: месяцев %d, строк %d, удалено устаревших %d." % (
+            len({x["month"] for x in rows}), len(rows), len(stale)))
+    except Exception as e:  # noqa: BLE001
+        print("Табель загрузить не удалось: %s" % e, file=sys.stderr)
 
 
 def load_rooms(db, sa, now):

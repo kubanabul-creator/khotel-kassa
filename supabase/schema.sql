@@ -182,3 +182,24 @@ $$;
 revoke all on function private.stamp_anom_status() from public, anon, authenticated;
 create trigger stamp_anom_status before insert or update on public.anom_status
   for each row execute function private.stamp_anom_status();
+
+-- Табель сотрудников (Google-таблица «ТАБЕЛЬ», лист на месяц); дни — {"1": "12", "2": "off", …}
+create table if not exists public.timesheet (
+  id          text primary key,          -- "ГГГГ-ММ|строка"
+  month       text not null,             -- "ГГГГ-ММ"
+  sheet       text not null,
+  row_no      smallint,
+  name        text not null,
+  position    text,
+  norm_hours  numeric,
+  days        jsonb not null default '{}'::jsonb,
+  ndays       smallint,
+  sheet_total numeric,                   -- «Кол-во смен» из таблицы
+  advance     numeric,
+  note        text,
+  loaded_at   timestamptz not null default now()
+);
+create index if not exists timesheet_month on public.timesheet (month);
+alter table public.timesheet enable row level security;
+create policy "allowed read" on public.timesheet for select to authenticated using ((select private.is_allowed()));
+revoke insert, update, delete, truncate on public.timesheet from anon, authenticated;

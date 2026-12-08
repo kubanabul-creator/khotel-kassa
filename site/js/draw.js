@@ -15,16 +15,16 @@ applyTheme(saved, false);
 document.querySelectorAll('.kx .seg button[data-theme]').forEach((b) => b.addEventListener('click', () => applyTheme(b.dataset.theme, true)));
 
 // Вкладки
-const TABS = ['overview', 'rooms', 'anom', 'income', 'expenses', 'avans', 'week', 'analytics'];
+const TABS = ['overview', 'rooms', 'anom', 'income', 'expenses', 'avans', 'tabel', 'week', 'analytics'];
 let current = 'overview';
 const showTab = (id) => {
   if (!TABS.includes(id)) id = 'overview';
   current = id;
   document.querySelectorAll('.kx .tabs [data-tab]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tab === id)));
   document.querySelectorAll('.kx section.tab').forEach((s) => { s.hidden = s.id !== 'tab-' + id; });
-  document.querySelectorAll('.kx .period-only').forEach((e) => { e.hidden = id === 'week' || id === 'rooms'; });
+  document.querySelectorAll('.kx .period-only').forEach((e) => { e.hidden = id === 'week' || id === 'rooms' || id === 'tabel'; });
   document.querySelectorAll('.kx .week-only').forEach((e) => { e.hidden = id !== 'week'; });
-  document.querySelectorAll('.kx .head .print-btn').forEach((e) => { e.hidden = id === 'rooms' || id === 'anom'; });
+  document.querySelectorAll('.kx .head .print-btn').forEach((e) => { e.hidden = id === 'rooms' || id === 'anom' || id === 'tabel'; });
   dash.setLink('tab-' + id);
   if (window.kxRerender) window.kxRerender();
 };
@@ -729,7 +729,7 @@ live('rooms-days', (tb) => {
 // Вкладка «Нестыковки»
 const periodLabel = () => { const d = dash.data('kpi'); return d.status === 'ok' && d.data[0] ? 'за ' + d.data[0].period : ''; };
 let anomGroup = 'Все';
-const AGROUPS = ['Все', 'Касса', 'Поступления', 'Расходы', 'Сводка'];
+const AGROUPS = ['Все', 'Касса', 'Поступления', 'Расходы', 'Сводка', 'Табель'];
 const LEVEL = {error: ['Серьёзно', 'bad'], check: ['Проверить', 'warn'], info: ['Для сведения', 'info']};
 const anomAll = () => {
   const a = dash.data('anom'), d = dash.data('shifts');
@@ -743,6 +743,12 @@ const anomAll = () => {
     e.data.filter((x) => x.date <= today && (sel.includes(x.date) || (sel.includes(last) && x.date > last))).forEach((x) => list.push({
       id: 'r' + x.id, k: 'Z|' + x.date + '|' + x.rooms.join(',') + '|' + x.text.slice(0, 40), date: x.date, day: isoDM(x.date), key: x.rooms.length ? '№ ' + x.rooms.join(', ') : 'Лист сводки', who: '',
       group: 'Сводка', type: x.level === 'error' ? 'Ошибка в сводке' : 'Проверить сводку', level: x.level, amount: null, text: x.text}));
+  }
+  const ta = dash.data('tabanom');
+  if (ta.status === 'ok') {
+    const months = new Set(sel.map((x) => x.slice(0, 7)));
+    ta.data.filter((x) => sel.includes(x.date) || (x.key === 'месяц' && months.has(x.date.slice(0, 7))) || (x.type === 'Табель и касса' && months.has(x.date.slice(0, 7)) && sel.length > 1))
+      .forEach((x, i) => list.push(Object.assign({id: 't' + i}, x)));
   }
   const rank = {error: 0, check: 1, info: 2};
   return list.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : rank[a.level] - rank[b.level]));
@@ -896,6 +902,150 @@ const anomXlsx = () => {
 };
 const axb = document.getElementById('anom-xlsx');
 if (axb) axb.addEventListener('click', anomXlsx);
+
+// Вкладка «Табель»
+let tabelMonth = null;
+const MONN = ['январь', 'февраль', 'март', 'апрель', 'май', 'июнь', 'июль', 'август', 'сентябрь', 'октябрь', 'ноябрь', 'декабрь'];
+const monLabel = (m) => MONN[+m.slice(5) - 1] + ' ' + m.slice(0, 4);
+const tabMonths = () => { const d = dash.data('tabsum'); return d.status === 'ok' ? [...new Set(d.data.map((r) => r.month))].sort() : []; };
+const tabSel = () => {
+  const ms = tabMonths();
+  if (tabelMonth && ms.includes(tabelMonth)) return tabelMonth;
+  const cur = window.kxToday().slice(0, 7);
+  const past = ms.filter((m) => m <= cur);
+  return past.length ? past[past.length - 1] : ms[ms.length - 1] || null;
+};
+const tabRows = (m) => { const d = dash.data('tabsum'); return d.status === 'ok' ? d.data.filter((r) => r.month === m) : []; };
+const tabLink = () => { const d = dash.data('tablink'); return new Map(d.status === 'ok' ? d.data.map((x) => [x.id, x]) : []); };
+const tabelPick = document.getElementById('tabel-pick');
+if (tabelPick) tabelPick.addEventListener('change', () => { tabelMonth = tabelPick.value; window.kxRerender(); });
+const posOrder = (p) => { const i = ['fom', 'recep', 'host', 'bell'].findIndex((x) => String(p).toLowerCase().startsWith(x)); return i < 0 ? 9 : i; };
+const sortTab = (rows) => rows.slice().sort((a, b) => posOrder(a.position) - posOrder(b.position) || a.row_no - b.row_no);
+
+live('tabel-title', (el) => {
+  const ms = tabMonths(), m = tabSel();
+  if (tabelPick) tabelPick.replaceChildren(...ms.slice().reverse().map((x) => { const o = document.createElement('option'); o.value = x; o.textContent = monLabel(x); o.selected = x === m; return o; }));
+  el.textContent = m ? 'за ' + monLabel(m) : '';
+});
+live('tabel-kpis', (el) => {
+  el.replaceChildren();
+  const d = dash.data('tabsum');
+  if (d.status !== 'ok') { el.textContent = d.status === 'error' ? 'Не удалось загрузить табель.' : '—'; return; }
+  const rows = tabRows(tabSel());
+  const sum = (f) => rows.reduce((a, r) => a + (+r[f] || 0), 0);
+  const people = new Set(rows.map((r) => r.key)).size;
+  const I = {
+    ppl: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14.2a6.5 6.5 0 0 1 3.5 5.8"/>',
+    done: '<circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.5 2.5L16 9.5"/>',
+    plan: '<rect x="3" y="4" width="18" height="17" rx="2.5"/><path d="M3 9h18M8 2.5v4M16 2.5v4"/>',
+    hrs: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+    off: '<path d="M17 8h1a4 4 0 0 1 0 8h-1"/><path d="M3 8h14v9a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4z"/><path d="M6 2v3M10 2v3M14 2v3"/>',
+    adv: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>'
+  };
+  [['ppl', 'blue', 'Сотрудников', fmt(people), rows.length !== people ? rows.length + ' строк в табеле' : 'в табеле'],
+   ['done', 'green', 'Отработано смен', fmt(sum('done_shifts')), sum('done') + ' рабочих дней'],
+   ['plan', 'violet', 'Смен по графику', fmt(sum('shifts')), 'за весь месяц'],
+   ['hrs', 'sky', 'Часов по графику', fmt(sum('hours')), 'всего'],
+   ['off', 'amber', 'Выходных дней', fmt(sum('off')), sum('train') ? 'и ' + sum('train') + ' дн. стажировки' : 'у всех вместе'],
+   ['adv', 'orange', 'Авансы по табелю', fmt(sum('advance')), 'сом']].forEach(([ic, color, lb, v, sub]) => {
+    const k = document.createElement('div'); k.className = 'kpi rk';
+    const c = document.createElement('span'); c.className = 'ic ' + color;
+    c.innerHTML = '<svg class="i" viewBox="0 0 24 24" aria-hidden="true">' + I[ic] + '</svg>';
+    const b = document.createElement('div');
+    const a1 = document.createElement('div'); a1.className = 'l'; a1.textContent = lb;
+    const a2 = document.createElement('div'); a2.className = 'v'; a2.textContent = v;
+    const a3 = document.createElement('div'); a3.className = 's'; a3.textContent = sub;
+    b.append(a1, a2, a3); k.append(c, b); el.append(k);
+  });
+});
+live('tabel-rows', (tb) => {
+  tb.replaceChildren();
+  const d = dash.data('tabsum');
+  if (d.status !== 'ok') return;
+  const rows = sortTab(tabRows(tabSel())), lk = tabLink();
+  if (!rows.length) { const tr = document.createElement('tr'); td(tr, 'В табеле за этот месяц пока нет строк.', 'ok').colSpan = 13; tb.append(tr); return; }
+  const tot = {done: 0, done_shifts: 0, work: 0, shifts: 0, hours: 0, off: 0, train: 0, cash_shifts: 0, advance: 0, cash_adv: 0};
+  rows.forEach((r) => {
+    const l = lk.get(r.id) || {cash_shifts: 0, cash_adv: 0};
+    const tr = document.createElement('tr'); tr.dataset.key = r.id;
+    tdNode(tr, person(r.name)); td(tr, r.position);
+    [r.done, r.done_shifts, r.work, r.shifts, r.hours, r.off, r.train].forEach((v) => td(tr, v, 'num'));
+    const cs = td(tr, /recep|fom|host/i.test(r.position) ? l.cash_shifts : null, 'num');
+    td(tr, r.advance, 'num');
+    const ca = td(tr, l.cash_adv, 'num'); if (l.cash_adv > (r.advance || 0) + 0.5) { ca.classList.add('down'); ca.title = 'Из кассы выдано больше, чем записано в табеле'; }
+    td(tr, [r.note, ...r.marks].filter(Boolean).join('; '));
+    Object.keys(tot).forEach((k) => { tot[k] += +(k === 'cash_shifts' || k === 'cash_adv' ? l[k] : r[k]) || 0; });
+    tb.append(tr);
+  });
+  const tr = document.createElement('tr'); tr.className = 'total';
+  td(tr, 'Итого', 'lbl'); td(tr, '');
+  ['done', 'done_shifts', 'work', 'shifts', 'hours', 'off', 'train', 'cash_shifts', 'advance', 'cash_adv'].forEach((k) => td(tr, Math.round(tot[k] * 100) / 100, 'num'));
+  td(tr, ''); tb.append(tr);
+});
+live('tabel-cal', (tbl) => {
+  tbl.replaceChildren();
+  const d = dash.data('tabsum');
+  if (d.status !== 'ok') return;
+  const m = tabSel(), rows = sortTab(tabRows(m));
+  if (!rows.length) return;
+  const n = Math.max(...rows.map((r) => r.ndays)), today = window.kxToday();
+  const th = document.createElement('thead'), hr = document.createElement('tr');
+  const h0 = document.createElement('th'); h0.textContent = 'Сотрудник'; hr.append(h0);
+  for (let i = 1; i <= n; i++) {
+    const iso = m + '-' + String(i).padStart(2, '0'), wd = new Date(iso + 'T00:00:00Z').getUTCDay();
+    const h = document.createElement('th'); h.className = 'cd' + (wd === 0 || wd === 6 ? ' we' : '') + (iso === today ? ' td' : '');
+    h.innerHTML = '<span>' + i + '</span><small>' + WD[wd] + '</small>'; hr.append(h);
+  }
+  const hs = document.createElement('th'); hs.className = 'num'; hs.textContent = 'Смен'; hr.append(hs);
+  th.append(hr); tbl.append(th);
+  const tb = document.createElement('tbody');
+  rows.forEach((r) => {
+    const tr = document.createElement('tr');
+    const c0 = document.createElement('td'); c0.className = 'cn'; c0.append(person(r.name));
+    const ps = document.createElement('small'); ps.textContent = r.position; c0.append(ps); tr.append(c0);
+    for (let i = 1; i <= n; i++) {
+      const iso = m + '-' + String(i).padStart(2, '0'), raw = r.days[String(i)], c = window.kxCell(raw);
+      const cell = document.createElement('td'); cell.className = 'cc k-' + c.kind + (iso === today ? ' td' : '') + (iso > today ? ' fut' : '');
+      cell.textContent = c.kind === 'work' ? String(raw).trim() : c.kind === 'off' ? '·' : c.kind === 'train' ? 'стж' : c.kind === 'mark' ? '!' : '';
+      cell.title = i + ' ' + monLabel(m) + ': ' + (c.kind === 'work' ? c.hours + ' ч' : c.kind === 'off' ? 'выходной' : c.kind === 'train' ? 'стажировка' : c.kind === 'mark' ? c.text : 'не заполнено');
+      tr.append(cell);
+    }
+    const cs = document.createElement('td'); cs.className = 'num'; cs.textContent = String(r.shifts); tr.append(cs);
+    tb.append(tr);
+  });
+  tbl.append(tb);
+});
+live('tabel-months', (tb) => {
+  tb.replaceChildren();
+  const d = dash.data('tabsum');
+  if (d.status !== 'ok') return;
+  tabMonths().slice().reverse().forEach((m) => {
+    const rows = tabRows(m), s = (f) => rows.reduce((a, r) => a + (+r[f] || 0), 0);
+    const tr = document.createElement('tr'); tr.dataset.key = m; tr.style.cursor = 'pointer';
+    if (m === tabSel()) tr.className = 'sel';
+    td(tr, monLabel(m), 'lbl'); td(tr, new Set(rows.map((r) => r.key)).size, 'num');
+    td(tr, s('work'), 'num'); td(tr, Math.round(s('shifts') * 100) / 100, 'num'); td(tr, s('hours'), 'num'); td(tr, s('off'), 'num'); td(tr, s('advance'), 'num');
+    tr.onclick = () => { tabelMonth = m; window.kxRerender(); document.getElementById('tabel-card').scrollIntoView({behavior: 'smooth', block: 'start'}); };
+    tb.append(tr);
+  });
+});
+const tabelXlsx = () => {
+  const m = tabSel();
+  if (!m || !window.kxXlsx) return;
+  const rows = sortTab(tabRows(m)), lk = tabLink();
+  const n = Math.max(...rows.map((r) => r.ndays));
+  const s1 = [['Сотрудник', 'Должность', 'Отработано дней', 'Отработано смен', 'Дней по графику', 'Смен по графику', 'Часов', 'Выходных', 'Стажировка', 'Смен в кассе', 'Аванс (табель)', 'Аванс из кассы', 'Примечание']]
+    .concat(rows.map((r) => { const l = lk.get(r.id) || {cash_shifts: 0, cash_adv: 0}; return [r.name, r.position, r.done, r.done_shifts, r.work, r.shifts, r.hours, r.off, r.train, l.cash_shifts, r.advance == null ? '' : r.advance, l.cash_adv, [r.note, ...r.marks].filter(Boolean).join('; ')]; }));
+  const days = []; for (let i = 1; i <= n; i++) days.push(i);
+  const s2 = [['Сотрудник', 'Должность', ...days, 'Смен']].concat(rows.map((r) => [r.name, r.position, ...days.map((i) => {
+    const raw = String(r.days[String(i)] || '').trim(), c = window.kxCell(raw); return c.kind === 'work' && /^\d+(\.\d+)?$/.test(raw.replace(',', '.')) ? +raw.replace(',', '.') : raw; }), r.shifts]));
+  window.kxDownload(window.kxXlsx([
+    {name: 'Итоги ' + m, rows: s1, widths: [26, 12, 10, 10, 10, 10, 8, 9, 10, 10, 12, 12, 40]},
+    {name: 'Календарь ' + m, rows: s2, widths: [26, 12, ...days.map(() => 4.5), 7]}
+  ]), 'Табель K Hotel ' + monLabel(m) + '.xlsx');
+};
+const txb = document.getElementById('tabel-xlsx');
+if (txb) txb.addEventListener('click', tabelXlsx);
 
 // Вкладка «Авансы и выдачи»
 dash.draw('avans-rows', (tb) => {

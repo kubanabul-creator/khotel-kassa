@@ -537,4 +537,129 @@ dash.calc('anom', {
     return out.map((x, i) => Object.assign(x, {id: i + 1})).sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : rank[a.level] - rank[b.level]));
   }
 });
+
+// Табель: разбор клеток и сверка с кассой
+const TR = {а: 'a', б: 'b', в: 'v', г: 'g', д: 'd', е: 'e', ё: 'e', ж: 'zh', з: 'z', и: 'i', й: 'i', к: 'k', л: 'l', м: 'm', н: 'n', о: 'o', п: 'p', р: 'r', с: 's', т: 't', у: 'u', ф: 'f', х: 'h', ц: 'ts', ч: 'ch', ш: 'sh', щ: 'sh', ы: 'y', э: 'e', ю: 'yu', я: 'ya', ү: 'u', ө: 'o', ң: 'n', ь: '', ъ: ''};
+const HG = {А: 'a', В: 'b', Е: 'e', К: 'k', М: 'm', Н: 'h', О: 'o', Р: 'p', С: 'c', Т: 't', Х: 'x', а: 'a', е: 'e', о: 'o', р: 'p', с: 'c', у: 'y', х: 'x', і: 'i', ı: 'i'};
+window.kxNameKey = (name) => {
+  const s = String(name || '').trim();
+  const latin = /[a-z]/i.test(s);
+  return [...s].map((ch) => latin ? (HG[ch] || ch) : (TR[ch.toLowerCase()] != null ? TR[ch.toLowerCase()] : ch)).join('').toLowerCase().replace(/[^a-z]/g, '');
+};
+// Клетка табеля → {kind: work|off|train|mark|empty, hours}
+window.kxCell = (v) => {
+  const t = String(v || '').trim().toLowerCase();
+  if (!t) return {kind: 'empty', hours: 0};
+  if (t === 'off' || t === 'вых' || t === 'в') return {kind: 'off', hours: 0};
+  if (/^[cс]т/.test(t)) return {kind: 'train', hours: 0};
+  if (/^[\d.,+\s]+$/.test(t)) { const h = t.split('+').reduce((a, x) => a + (parseFloat(x.replace(',', '.')) || 0), 0); return h > 0 ? {kind: 'work', hours: h} : {kind: 'off', hours: 0}; }
+  return {kind: 'mark', hours: 0, text: String(v).trim()};
+};
+window.kxTabMatcher = (tab) => {
+  const byMonth = new Map();
+  tab.forEach((t) => byMonth.set(t.month, (byMonth.get(t.month) || []).concat(t)));
+  const tok = (t) => t._tok || (t._tok = t.name.split(/\s+/).map(window.kxNameKey));
+  return (month, cashName) => {
+    const list = byMonth.get(month) || [], k = window.kxNameKey(cashName);
+    if (!k || k.length < 3) return null;
+    const ex = list.filter((t) => tok(t).includes(k));
+    const pick = (arr) => arr.find((t) => /recep|fom|host/i.test(t.position)) || arr[0];
+    if (ex.length) return pick(ex);
+    const pre = list.filter((t) => tok(t).some((x) => x.length >= 3 && (x.startsWith(k) || k.startsWith(x))));
+    return pre.length === 1 ? pre[0] : null;
+  };
+};
+// Для каждой строки табеля: сколько смен человек сдал в кассе и сколько авансов получил из кассы
+dash.calc('tablink', {
+  title: 'Табель и касса',
+  description: 'Для каждой строки табеля: смен, сданных этим человеком по кассе, и авансов, выданных ему из кассы за месяц.',
+  inputs: ['tabsum', 'shifts', 'ops'],
+  fn: (tab, shifts, ops) => {
+    const findT = window.kxTabMatcher(tab), m = new Map();
+    const get = (id) => m.get(id) || (m.set(id, {id, cash_shifts: 0, cash_adv: 0}), m.get(id));
+    shifts.forEach((s) => { if (!s.handed_by) return; const t = findT(s.date.slice(0, 7), s.handed_by); if (t) get(t.id).cash_shifts++; });
+    ops.filter((r) => r.kind === 'Расход' && r.category === 'Авансы и выдачи').forEach((r) => {
+      const nm = window.kxPerson ? window.kxPerson(r) : r.item;
+      const t = findT(r.date.slice(0, 7), String(nm).split(/\s+/)[0]);
+      if (t) get(t.id).cash_adv += +r.amount_kgs;
+    });
+    return [...m.values()];
+  }
+});
+dash.calc('tabsum', {
+  title: 'Табель: итоги по сотрудникам',
+  description: 'По каждому сотруднику и месяцу: рабочих дней, смен (часы ÷ норма), часов, выходных, стажировок, пометок; «Кол-во смен» и аванс из таблицы.',
+  inputs: ['tabel'],
+  fn: (rows) => rows.map((r) => {
+    const norm = +r.norm_hours || 12, o = {work: 0, off: 0, train: 0, mark: 0, empty: 0, hours: 0, marks: [], done: 0, done_h: 0};
+    const today = window.kxToday ? window.kxToday() : '9999';
+    for (let d = 1; d <= (r.ndays || 31); d++) {
+      const c = window.kxCell((r.days || {})[String(d)]);
+      o[c.kind]++; o.hours += c.hours;
+      if (c.kind === 'work' && r.month + '-' + String(d).padStart(2, '0') <= today) { o.done++; o.done_h += c.hours; }
+      if (c.kind === 'mark') o.marks.push(d + ': ' + c.text);
+    }
+    return {id: r.id, month: r.month, row_no: r.row_no, name: r.name, position: r.position || '', norm, days: r.days || {}, ndays: r.ndays || 31,
+      work: o.work, done: o.done, done_shifts: Math.round(o.done_h / norm * 100) / 100, off: o.off, train: o.train, mark: o.mark, empty: o.empty, hours: o.hours, shifts: Math.round(o.hours / norm * 100) / 100,
+      sheet_total: r.sheet_total == null ? null : +r.sheet_total, advance: r.advance == null ? null : +r.advance, note: r.note || '', marks: o.marks,
+      key: window.kxNameKey(r.name)};
+  })
+});
+dash.calc('tabanom', {
+  title: 'Табель: нестыковки',
+  description: 'Итог смен в табеле не совпадает с днями; по кассе человек сдал смену, а в табеле у него выходной; в табеле ресепшен работал, а в кассе его нет; авансов из кассы больше, чем в табеле.',
+  inputs: ['tabsum', 'shifts', 'tablink'],
+  fn: (tab, shifts, link) => {
+    const out = [];
+    const f0 = (v) => Math.round(+v).toLocaleString('ru-RU').replace(/,/g, ' ');
+    const dm = (iso) => iso.slice(8, 10) + '.' + iso.slice(5, 7);
+    const add = (o) => out.push(Object.assign({group: 'Табель', level: 'check', amount: null, key: '', who: ''}, o));
+    tab.forEach((t) => {
+      if (t.sheet_total != null && Math.abs(t.sheet_total - t.shifts) > 0.25)
+        add({k: 'T|' + t.id + '|total', date: t.month + '-' + String(t.ndays).padStart(2, '0'), day: t.month.slice(5) + '.' + t.month.slice(0, 4), who: t.name, key: 'месяц', type: 'Итог смен не сходится',
+          text: t.name + ': в табеле «Кол-во смен» ' + t.sheet_total + ', а по дням ' + t.shifts + ' (' + t.hours + ' ч ÷ ' + t.norm + ').'});
+    });
+    // Сверка с кассой: кто сдал смену
+    const findT = window.kxTabMatcher(tab);
+    const cellOf = (t, iso) => window.kxCell(t.days[String(+iso.slice(8, 10))]);
+    const months = new Set(tab.map((t) => t.month));
+    const worked = new Map();
+    shifts.forEach((s) => {
+      const m = s.date.slice(0, 7);
+      if (!months.has(m) || !s.handed_by) return;
+      const t = findT(m, s.handed_by);
+      if (!t) return;
+      const key = t.id + '|' + s.date; worked.set(key, true);
+      const c = cellOf(t, s.date);
+      if (c.kind !== 'work' && c.kind !== 'train')
+        add({k: 'T|' + s.sheet + '|cash', date: s.date, day: s.day, key: s.key, who: s.handed_by, type: 'Касса и табель',
+          text: 'По кассе ' + s.handed_by + ' сдал(а) смену ' + s.key + ', а в табеле у «' + t.name + '» в этот день ' + (c.kind === 'off' ? '«off»' : c.kind === 'empty' ? 'пусто' : '«' + c.text + '»') + '.'});
+    });
+    shifts.forEach((s) => { const m = s.date.slice(0, 7); if (s.taken_by) { const t = findT(m, s.taken_by); if (t) worked.set(t.id + '|' + s.date, true); } });
+    const cashDates = new Set(shifts.map((s) => s.date));
+    tab.filter((t) => /recep/i.test(t.position)).forEach((t) => {
+      const miss = [];
+      let wd = 0;
+      for (let d = 1; d <= t.ndays; d++) {
+        const iso = t.month + '-' + String(d).padStart(2, '0');
+        if (!cashDates.has(iso) || window.kxCell(t.days[String(d)]).kind !== 'work') continue;
+        wd++;
+        const prev = new Date(iso + 'T00:00:00Z'); prev.setUTCDate(prev.getUTCDate() - 1);
+        const p = prev.toISOString().slice(0, 10);
+        if (!worked.get(t.id + '|' + iso) && !worked.get(t.id + '|' + p)) miss.push(iso);
+      }
+      if (miss.length) add({k: 'T|' + t.id + '|nocash', date: miss[miss.length - 1], day: dm(miss[miss.length - 1]), key: t.month.slice(5) + '.' + t.month.slice(0, 4), who: t.name, type: 'Табель и касса',
+        text: 'В табеле «' + t.name + '» ' + miss.length + ' из ' + wd + ' рабочих дней без смены в кассе (не сдавал(а) и не принимал(а)): ' + miss.map(dm).join(', ') + '.'});
+    });
+    // Авансы: из кассы против табеля
+    const adv = new Map(link.map((x) => [x.id, x.cash_adv]));
+    tab.forEach((t) => {
+      const c = adv.get(t.id) || 0;
+      if (c > (t.advance || 0) + 0.5)
+        add({k: 'T|' + t.id + '|adv', date: t.month + '-' + String(t.ndays).padStart(2, '0'), day: t.month.slice(5) + '.' + t.month.slice(0, 4), who: t.name, key: 'месяц', type: 'Аванс не в табеле', amount: c - (t.advance || 0),
+          text: t.name + ': из кассы выдано авансов ' + f0(c) + ' сом, а в табеле записано ' + f0(t.advance || 0) + '.'});
+    });
+    return out;
+  }
+});
 }
