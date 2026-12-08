@@ -478,6 +478,7 @@ def main():
 
     since = os.environ.get("KASSA_FROM", "").strip() or DEFAULT_FROM
     until = (date.today() + timedelta(days=1)).isoformat()
+    sa = None
     if args.from_json:
         with open(args.from_json, encoding="utf-8") as fh:
             raw = json.load(fh)
@@ -524,6 +525,27 @@ def main():
         "sheets": len(shifts), "operations": len(ops),
         "message": "удалено устаревших строк: %d" % (len(stale_h) + len(stale_o) + len(stale_s))})
     print("Записано в Supabase. Удалено устаревших строк: %d." % (len(stale_h) + len(stale_o) + len(stale_s)))
+
+    if sa:
+        load_rooms(db, sa, now)
+
+
+def load_rooms(db, sa, now):
+    """Ежедневная сводка по номерам. Ошибка здесь не мешает загрузке кассы."""
+    import rooms
+    sid = os.environ.get("KASSA_SUMMARY_ID", "").strip() or rooms.DEFAULT_SUMMARY_ID
+    try:
+        rows = rooms.parse(rooms.fetch(google_session(sa, False), sid))
+        for x in rows:
+            x["loaded_at"] = now
+        db.upsert("rooms_daily", rows, "id")
+        keep = {x["id"] for x in rows}
+        stale = [x for x in db.ids("rooms_daily", "id") if x not in keep]
+        db.delete_in("rooms_daily", "id", stale)
+        print("Сводка по номерам: дней %d, строк %d, удалено устаревших %d." % (
+            len({x["date"] for x in rows}), len(rows), len(stale)))
+    except Exception as e:  # noqa: BLE001
+        print("Сводку по номерам загрузить не удалось: %s" % e, file=sys.stderr)
 
 
 if __name__ == "__main__":

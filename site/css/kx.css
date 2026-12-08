@@ -206,3 +206,23 @@ html,body{margin:0;padding:0}
 .kx .authform{display:grid;gap:18px}
 .kx .authform .lede{margin:0}
 .kx .link.alt{justify-self:center;font-size:14px}
+
+/* Вкладка «Номера» */
+.kx .rstats{grid-template-columns:repeat(6,minmax(0,1fr))}
+@container (max-width:900px){.kx .rstats{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@container (max-width:560px){.kx .rstats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.kx .rs-busy{--rc:var(--blue)}.kx .rs-out{--rc:var(--orange)}.kx .rs-free{--rc:var(--green)}.kx .rs-fix{--rc:var(--grey)}.kx .rs-arr{--rc:var(--violet)}
+.kx .rlegend i{background:var(--rc)}
+.kx .floor-h{font-size:13px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;margin:18px 0 8px}
+.kx .rgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px}
+.kx .room{border:1px solid var(--line);border-left:4px solid var(--rc);border-radius:12px;padding:10px 12px;background:var(--panel);min-height:74px;display:flex;flex-direction:column;gap:3px;font-size:13px}
+.kx .room.rs-free{background:color-mix(in srgb,var(--green) 6%,var(--panel))}
+.kx .room.rs-fix{background:var(--soft);color:var(--muted)}
+.kx .room .rt{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.kx .room .rt b{font-size:17px;font-weight:800}
+.kx .room .rst{font-size:11.5px;font-weight:700;color:var(--rc);text-transform:uppercase;letter-spacing:.03em}
+.kx .room .rg{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.kx .room .ri{color:var(--muted)}
+.kx .room .ra{color:var(--violet);font-weight:600;border-top:1px dashed var(--line);padding-top:4px;margin-top:2px}
+.kx .room.has-arr{box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--violet) 40%,transparent)}
+.kx #rooms-card .card-h{align-items:flex-start;gap:12px;flex-wrap:wrap}

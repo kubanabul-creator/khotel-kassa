@@ -89,7 +89,11 @@
   const loadData = async () => {
     dash.setBaseStatus('ops', 'loading');
     dash.setBaseStatus('shifts', 'loading');
+    dash.setBaseStatus('rooms', 'loading');
     dash.refresh();
+    fetchAll('rooms_daily', ['date', 'room'])
+      .then((rows) => { dash.setBase('rooms', rows); dash.refresh(); })
+      .catch((e) => { console.error(e); dash.setBaseStatus('rooms', 'error'); dash.refresh(); });
     try {
       const [shifts, ops, runs] = await Promise.all([
         fetchAll('shifts', ['date', 'shift']),

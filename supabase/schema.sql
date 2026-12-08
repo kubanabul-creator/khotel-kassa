@@ -128,3 +128,29 @@ revoke all on function private.block_unlisted_signup() from public, anon, authen
 create trigger block_unlisted_signup
   before insert on auth.users
   for each row execute function private.block_unlisted_signup();
+
+-- Ежедневная сводка по номерам (отдельная Google-таблица «Сводка», лист на каждый день)
+create table if not exists public.rooms_daily (
+  id         text primary key,          -- "ДД.ММ.ГГ|номер"
+  sheet      text not null,             -- название листа
+  date       date not null,
+  room       text not null,
+  floor      smallint,
+  status     text not null check (status in ('Занят', 'Выезд', 'Свободен', 'Ремонт')),
+  guest      text,
+  check_in   date,
+  check_out  date,
+  pax        smallint,
+  breakfast  boolean not null default false,
+  note       text,
+  arr_guest  text,                      -- заезжающий в этот номер
+  arr_in     date,
+  arr_out    date,
+  arr_pax    smallint,
+  row_no     smallint,
+  loaded_at  timestamptz not null default now()
+);
+create index if not exists rooms_daily_date on public.rooms_daily (date);
+alter table public.rooms_daily enable row level security;
+create policy "allowed read" on public.rooms_daily for select to authenticated using ((select private.is_allowed()));
+revoke insert, update, delete, truncate on public.rooms_daily from anon, authenticated;

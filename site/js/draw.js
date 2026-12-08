@@ -15,14 +15,14 @@ applyTheme(saved, false);
 document.querySelectorAll('.kx .seg button[data-theme]').forEach((b) => b.addEventListener('click', () => applyTheme(b.dataset.theme, true)));
 
 // Вкладки
-const TABS = ['overview', 'income', 'expenses', 'avans', 'week', 'analytics'];
+const TABS = ['overview', 'rooms', 'income', 'expenses', 'avans', 'week', 'analytics'];
 let current = 'overview';
 const showTab = (id) => {
   if (!TABS.includes(id)) id = 'overview';
   current = id;
   document.querySelectorAll('.kx .tabs [data-tab]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tab === id)));
   document.querySelectorAll('.kx section.tab').forEach((s) => { s.hidden = s.id !== 'tab-' + id; });
-  document.querySelectorAll('.kx .period-only').forEach((e) => { e.hidden = id === 'week'; });
+  document.querySelectorAll('.kx .period-only').forEach((e) => { e.hidden = id === 'week' || id === 'rooms'; });
   document.querySelectorAll('.kx .week-only').forEach((e) => { e.hidden = id !== 'week'; });
   dash.setLink('tab-' + id);
   if (window.kxRerender) window.kxRerender();
@@ -513,6 +513,123 @@ dash.draw('explist-rows', (tb) => {
   list.forEach((r) => opRow(tb, r, [[r.day + ', ' + WD[new Date(r.date + 'T00:00:00Z').getUTCDay()]], [r.shift], [r.item], [r.category], [r.amount, 'amt'], [r.currency], [r.note]],
     ['Размен валюты', 'Сдача гостю', 'Инкассация'].includes(r.category) ? 'aside' : null));
   applySearch(tb);
+});
+
+// Вкладка «Номера» (ежедневная сводка)
+let roomsDay = null;
+const isoDM = (iso) => iso ? iso.slice(8, 10) + '.' + iso.slice(5, 7) : '';
+const roomsDays = () => {
+  const d = dash.data('rooms');
+  return d.status === 'ok' ? [...new Set(d.data.map((r) => r.date))].sort() : [];
+};
+const roomsSel = () => {
+  const days = roomsDays();
+  if (roomsDay && days.includes(roomsDay)) return roomsDay;
+  const t = new Date(), today = t.getFullYear() + '-' + String(t.getMonth() + 1).padStart(2, '0') + '-' + String(t.getDate()).padStart(2, '0');
+  if (days.includes(today)) return today;
+  const past = days.filter((x) => x <= today);
+  return past.length ? past[past.length - 1] : days[days.length - 1] || null;
+};
+const roomsOf = (day) => { const d = dash.data('rooms'); return d.status === 'ok' ? d.data.filter((r) => r.date === day) : []; };
+const roomsTotals = (rows) => {
+  const n = (st) => rows.filter((r) => r.status === st).length;
+  const busy = n('Занят') + n('Выезд'), fix = n('Ремонт'), free = n('Свободен');
+  return {busy, fix, free, out: n('Выезд'), load: rows.length - fix ? busy / (rows.length - fix) : 0,
+    pax: rows.reduce((a, r) => a + (r.guest ? +r.pax || 0 : 0), 0),
+    bf: rows.reduce((a, r) => a + (r.breakfast ? +r.pax || 1 : 0), 0),
+    arr: rows.filter((r) => r.arr_guest).length};
+};
+const roomsPick = document.getElementById('rooms-pick');
+if (roomsPick) roomsPick.addEventListener('change', () => { roomsDay = roomsPick.value; window.kxRerender(); });
+
+live('rooms-stats', (el) => {
+  const d = dash.data('rooms');
+  el.replaceChildren();
+  if (roomsPick) {
+    const days = roomsDays(), sel = roomsSel();
+    roomsPick.replaceChildren(...days.slice().reverse().map((x) => {
+      const o = document.createElement('option'); o.value = x;
+      o.textContent = isoDM(x) + '.' + x.slice(0, 4) + ', ' + WD[new Date(x + 'T00:00:00Z').getUTCDay()]; o.selected = x === sel; return o;
+    }));
+  }
+  if (d.status !== 'ok') { el.textContent = failText(d); return; }
+  const day = roomsSel();
+  if (!day) { el.textContent = 'В таблице сводки пока нет листов.'; return; }
+  const t = roomsTotals(roomsOf(day));
+  [['Загрузка', pct(t.load), t.busy + ' из ' + (t.busy + t.free) + ' номеров'], ['Гостей', fmt(t.pax), 'проживают'],
+   ['Свободно', fmt(t.free), t.fix ? 'и ' + t.fix + ' на ремонте' : 'номеров'], ['Завтраков', fmt(t.bf), 'по числу гостей'],
+   ['Выезжают', fmt(t.out), 'сегодня'], ['Заезжают', fmt(t.arr), 'сегодня']].forEach(([l, v, sub]) => {
+    const st = document.createElement('div'); st.className = 'stat';
+    const a = document.createElement('div'); a.className = 'l'; a.textContent = l;
+    const b = document.createElement('div'); b.className = 'v'; b.textContent = v;
+    const c = document.createElement('div'); c.className = 's'; c.textContent = sub;
+    st.append(a, b, c); el.append(st);
+  });
+});
+
+const ST_CLASS = {'Занят': 'rs-busy', 'Выезд': 'rs-out', 'Свободен': 'rs-free', 'Ремонт': 'rs-fix'};
+live('rooms-grid', (el) => {
+  el.replaceChildren();
+  const d = dash.data('rooms');
+  if (d.status !== 'ok') return;
+  const rows = roomsOf(roomsSel());
+  [...new Set(rows.map((r) => r.floor))].sort().forEach((fl) => {
+    const h = document.createElement('div'); h.className = 'floor-h'; h.textContent = fl + ' этаж';
+    const g = document.createElement('div'); g.className = 'rgrid';
+    rows.filter((r) => r.floor === fl).forEach((r) => {
+      const c = document.createElement('div'); c.className = 'room ' + ST_CLASS[r.status] + (r.arr_guest ? ' has-arr' : '');
+      c.dataset.source = 'rooms'; c.dataset.field = 'status'; c.dataset.key = r.id;
+      const top = document.createElement('div'); top.className = 'rt';
+      const no = document.createElement('b'); no.textContent = r.room;
+      const st = document.createElement('span'); st.className = 'rst'; st.textContent = r.status === 'Выезд' ? 'Выезд' : r.status;
+      top.append(no, st); c.append(top);
+      if (r.guest) {
+        const gname = document.createElement('div'); gname.className = 'rg'; gname.textContent = r.guest; c.append(gname);
+        const info = document.createElement('div'); info.className = 'ri';
+        info.textContent = [r.check_in || r.check_out ? isoDM(r.check_in) + ' → ' + isoDM(r.check_out) : '', r.pax ? r.pax + ' чел.' : '', r.breakfast ? 'завтрак' : ''].filter(Boolean).join(' · ');
+        c.append(info);
+      } else if (r.note && r.status !== 'Ремонт') {
+        const info = document.createElement('div'); info.className = 'ri'; info.textContent = r.note; c.append(info);
+      }
+      if (r.arr_guest) {
+        const a = document.createElement('div'); a.className = 'ra';
+        a.textContent = 'Заезд: ' + r.arr_guest + (r.arr_pax ? ', ' + r.arr_pax + ' чел.' : '') + (r.arr_out ? ', до ' + isoDM(r.arr_out) : '');
+        c.append(a);
+      }
+      g.append(c);
+    });
+    el.append(h, g);
+  });
+});
+
+live('rooms-move', (tb) => {
+  tb.replaceChildren();
+  const d = dash.data('rooms');
+  if (d.status !== 'ok') return;
+  const rows = roomsOf(roomsSel());
+  const list = [];
+  rows.filter((r) => r.arr_guest).forEach((r) => list.push([r, 'Заезд', r.arr_guest, r.arr_in, r.arr_out, r.arr_pax, '']));
+  rows.filter((r) => r.status === 'Выезд').forEach((r) => list.push([r, 'Выезд', r.guest, r.check_in, r.check_out, r.pax, r.note]));
+  if (!list.length) { const tr = document.createElement('tr'); td(tr, 'В этот день заездов и выездов нет.', 'ok').colSpan = 7; tb.append(tr); return; }
+  list.forEach(([r, what, g, a, b, p, note]) => {
+    const tr = document.createElement('tr'); tr.dataset.key = r.id + '|' + what;
+    td(tr, r.room, 'lbl'); td(tr, what, what === 'Заезд' ? 'ok' : 'down'); td(tr, g); td(tr, isoDM(a)); td(tr, isoDM(b)); td(tr, p, 'num'); td(tr, note);
+    tb.append(tr);
+  });
+});
+
+live('rooms-days', (tb) => {
+  tb.replaceChildren();
+  roomsDays().slice().reverse().forEach((day) => {
+    const t = roomsTotals(roomsOf(day));
+    const tr = document.createElement('tr'); tr.dataset.key = day;
+    td(tr, isoDM(day) + ', ' + WD[new Date(day + 'T00:00:00Z').getUTCDay()], 'lbl');
+    td(tr, t.busy, 'num'); td(tr, t.free, 'num'); td(tr, t.fix, 'num'); td(tr, pct(t.load), 'txtnum');
+    td(tr, t.pax, 'num'); td(tr, t.bf, 'num'); td(tr, t.out, 'num'); td(tr, t.arr, 'num');
+    tr.style.cursor = 'pointer';
+    tr.onclick = () => { roomsDay = day; window.kxRerender(); document.getElementById('rooms-card').scrollIntoView({behavior: 'smooth', block: 'start'}); };
+    tb.append(tr);
+  });
 });
 
 // Вкладка «Авансы и выдачи»
