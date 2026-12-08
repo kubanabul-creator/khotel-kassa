@@ -26,9 +26,21 @@ const showTab = (id) => {
   document.querySelectorAll('.kx .week-only').forEach((e) => { e.hidden = id !== 'week'; });
   document.querySelectorAll('.kx .head .print-btn').forEach((e) => { e.hidden = id === 'rooms' || id === 'anom' || id === 'tabel'; });
   dash.setLink('tab-' + id);
+  const tb = document.querySelector('.kx .tabs [data-tab="' + id + '"]'), mc = document.getElementById('menu-cur');
+  if (tb && mc) { const c = tb.cloneNode(true); c.querySelectorAll('.tbadge').forEach((x) => x.remove()); mc.textContent = c.textContent.trim(); }
+  const sd = document.querySelector('.kx .side'); if (sd) { sd.classList.remove('open'); const mb = document.getElementById('menu-btn'); if (mb) mb.setAttribute('aria-expanded', 'false'); }
   if (window.kxRerender) window.kxRerender();
 };
 window.kxShowTab = showTab;
+// Телефон: разделы в выпадающем меню
+const menuBtn = document.getElementById('menu-btn');
+if (menuBtn) {
+  menuBtn.addEventListener('click', () => {
+    const sd = menuBtn.closest('.side'), open = !sd.classList.contains('open');
+    sd.classList.toggle('open', open); menuBtn.setAttribute('aria-expanded', String(open));
+  });
+  document.addEventListener('click', (e) => { const sd = menuBtn.closest('.side'); if (sd.classList.contains('open') && !sd.contains(e.target)) { sd.classList.remove('open'); menuBtn.setAttribute('aria-expanded', 'false'); } });
+}
 document.querySelectorAll('.kx .tabs [data-tab]').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.tab)));
 document.querySelectorAll('.kx [data-goto]').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.goto)));
 const fromHash = (location.hash || '').replace('#tab-', '');
@@ -763,6 +775,8 @@ live('anom-badge', (el) => {
   const l = anomAll(), m = statusMap();
   const n = l ? l.filter((x) => x.level !== 'info' && isOpen(x, m)).length : 0;
   el.hidden = !n; el.textContent = n > 99 ? '99+' : String(n);
+  const mbg = document.getElementById('menu-badge');
+  if (mbg) { mbg.hidden = !n; mbg.textContent = el.textContent; mbg.className = 'tbadge' + (l && l.some((x) => x.level === 'error' && isOpen(x, m)) ? ' bad' : ''); mbg.title = 'Нестыковок: ' + n; }
   el.classList.toggle('bad', !!l && l.some((x) => x.level === 'error' && isOpen(x, m)));
 });
 live('anom-period', (el) => { const d = dash.data('daily'); el.textContent = d.status === 'ok' ? periodLabel() : ''; });
@@ -959,17 +973,115 @@ live('tabel-kpis', (el) => {
     b.append(a1, a2, a3); k.append(c, b); el.append(k);
   });
 });
+// Выбранные галочкой сотрудники и их расчёт
+const payKey = (r) => window.kxNameKey(r.name) + '|' + String(r.position || '').toLowerCase();
+let paySel = new Set();
+try { paySel = new Set(JSON.parse(localStorage.getItem('kx-pay-sel') || '[]')); } catch (e) {}
+const savePaySel = () => { try { localStorage.setItem('kx-pay-sel', JSON.stringify([...paySel])); } catch (e) {} };
+const payAll = document.getElementById('pay-all');
+if (payAll) payAll.addEventListener('change', () => {
+  tabRows(tabSel()).forEach((r) => { if (payAll.checked) paySel.add(payKey(r)); else paySel.delete(payKey(r)); });
+  savePaySel(); window.kxRerender();
+});
+const staffFor = (r) => {
+  const st = baseRows('staff'), k = window.kxNameKey(r.name), p = String(r.position || '').toLowerCase();
+  const same = st.filter((x) => window.kxNameKey(x.full_name) === k);
+  return same.find((x) => String(x.position || '').toLowerCase() === p) || same[0] || null;
+};
+const payRows = () => {
+  const lk = tabLink();
+  return sortTab(tabRows(tabSel())).filter((r) => paySel.has(payKey(r))).map((r) => {
+    const st = staffFor(r), l = lk.get(r.id) || {cash_adv: 0};
+    const rate = st && st.shift_rate != null ? +st.shift_rate : null, sal = st && st.salary != null ? +st.salary : null;
+    const calc = (sh) => rate != null ? sh * rate : sal != null && r.shifts > 0 ? sal * sh / r.shifts : null;
+    const now = calc(r.done_shifts), month = calc(r.shifts);
+    const adv = Math.max(+r.advance || 0, +l.cash_adv || 0);
+    return {r, st, rate, sal, now, month, adv, cash_adv: +l.cash_adv || 0, pay: month == null ? null : month - adv};
+  });
+};
+live('pay-count', (el) => { const n = payRows().length; el.textContent = n ? '(' + n + ')' : ''; });
+live('pay-kpis', (el) => {
+  el.replaceChildren();
+  const rows = payRows();
+  if (!rows.length) { const p = document.createElement('p'); p.className = 'empty-msg'; p.textContent = 'Никто не выбран. Отметьте сотрудников галочкой в таблице «Кто сколько работал» ниже.'; el.append(p); el.classList.add('empty'); return; }
+  el.classList.remove('empty');
+  const s = (f) => rows.reduce((a, x) => a + (+x[f] || 0), 0);
+  const I = {
+    ppl: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14.2a6.5 6.5 0 0 1 3.5 5.8"/>',
+    done: '<circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.5 2.5L16 9.5"/>',
+    money: '<rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/>',
+    adv: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+    pay: '<path d="M12 2v20"/><path d="M17 6.5C16.2 5 14.4 4 12 4 9.2 4 7.5 5.4 7.5 7.5c0 4.5 9.5 2.5 9.5 7.5 0 2.1-2 3.5-5 3.5-2.6 0-4.5-1-5.5-2.8"/>',
+    warn: '<path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/>'
+  };
+  const noRate = rows.filter((x) => x.month == null).length;
+  [['ppl', 'blue', 'Выбрано', fmt(rows.length), 'сотрудников'],
+   ['done', 'green', 'Отработано смен', fmt(rows.reduce((a, x) => a + x.r.done_shifts, 0)), rows.reduce((a, x) => a + x.r.done, 0) + ' дней на сегодня'],
+   ['money', 'violet', 'Начислено за месяц', fmt(s('month')), 'на сегодня ' + fmt(s('now'))],
+   ['adv', 'orange', 'Авансы', fmt(s('adv')), 'сом'],
+   ['pay', 'sky', 'К выплате', fmt(s('pay')), 'сом за месяц'],
+   ['warn', noRate ? 'orange' : 'green', 'Без ставки', fmt(noRate), noRate ? 'впишите в штатное' : 'у всех есть ставка']].forEach(([ic, color, lb, v, sub]) => {
+    const k = document.createElement('div'); k.className = 'kpi rk';
+    const c = document.createElement('span'); c.className = 'ic ' + color;
+    c.innerHTML = '<svg class="i" viewBox="0 0 24 24" aria-hidden="true">' + I[ic] + '</svg>';
+    const b = document.createElement('div');
+    const a1 = document.createElement('div'); a1.className = 'l'; a1.textContent = lb;
+    const a2 = document.createElement('div'); a2.className = 'v'; a2.textContent = v;
+    const a3 = document.createElement('div'); a3.className = 's'; a3.textContent = sub;
+    b.append(a1, a2, a3); k.append(c, b); el.append(k);
+  });
+});
+live('pay-rows', (tb) => {
+  tb.replaceChildren();
+  const rows = payRows();
+  const card = document.getElementById('tabel-pay');
+  if (card) card.querySelector('.scroll').hidden = !rows.length;
+  if (!rows.length) return;
+  const tot = {done: 0, ds: 0, hours: 0, now: 0, month: 0, adv: 0, pay: 0};
+  rows.forEach((x) => {
+    const tr = document.createElement('tr');
+    tdNode(tr, person(x.r.name)); td(tr, x.r.position);
+    td(tr, x.r.done, 'num'); td(tr, x.r.done_shifts, 'num'); td(tr, x.r.hours, 'num');
+    td(tr, x.rate, 'num'); td(tr, x.sal, 'num');
+    if (x.month == null) { const c = td(tr, 'ставка не задана', 'warn'); c.colSpan = 2; c.title = 'Впишите ставку за смену или оклад в «Штатном расписании»'; }
+    else { td(tr, x.now, 'num'); td(tr, x.month, 'num'); }
+    const ac = td(tr, x.adv, 'num'); ac.title = 'Аванс по табелю ' + fmt(+x.r.advance || 0) + ', из кассы ' + fmt(x.cash_adv);
+    const pc = td(tr, x.pay, 'num'); if (x.pay != null) pc.classList.add('strong');
+    tb.append(tr);
+    tot.done += x.r.done; tot.ds += x.r.done_shifts; tot.hours += x.r.hours; tot.now += x.now || 0; tot.month += x.month || 0; tot.adv += x.adv; tot.pay += x.pay || 0;
+  });
+  const tr = document.createElement('tr'); tr.className = 'total';
+  td(tr, 'Итого', 'lbl'); td(tr, '');
+  td(tr, tot.done, 'num'); td(tr, Math.round(tot.ds * 100) / 100, 'num'); td(tr, tot.hours, 'num'); td(tr, ''); td(tr, '');
+  td(tr, tot.now, 'num'); td(tr, tot.month, 'num'); td(tr, tot.adv, 'num'); td(tr, tot.pay, 'num');
+  tb.append(tr);
+});
+const payXlsx = document.getElementById('pay-xlsx');
+if (payXlsx) payXlsx.onclick = () => {
+  const rows = payRows(); if (!rows.length || !window.kxXlsx) { alert('Сначала отметьте сотрудников галочкой.'); return; }
+  const m = tabSel();
+  const data = [['Сотрудник', 'Должность', 'Отработано дней', 'Отработано смен', 'Часов', 'Смен по графику', 'Ставка за смену', 'Оклад', 'Начислено на сегодня', 'Начислено за месяц', 'Аванс по табелю', 'Аванс из кассы', 'Удержан аванс', 'К выплате']]
+    .concat(rows.map((x) => [x.r.name, x.r.position, x.r.done, x.r.done_shifts, x.r.hours, x.r.shifts, x.rate == null ? '' : x.rate, x.sal == null ? '' : x.sal,
+      x.now == null ? '' : Math.round(x.now), x.month == null ? '' : Math.round(x.month), +x.r.advance || 0, x.cash_adv, x.adv, x.pay == null ? 'ставка не задана' : Math.round(x.pay)]));
+  window.kxDownload(window.kxXlsx([{name: 'Зарплата ' + m, rows: data, widths: [28, 12, 10, 10, 8, 10, 10, 10, 12, 12, 12, 12, 12, 12]}]), 'Зарплата K Hotel ' + monLabel(m) + '.xlsx');
+};
 live('tabel-rows', (tb) => {
   tb.replaceChildren();
   const d = dash.data('tabsum');
   if (d.status !== 'ok') return;
   const rows = sortTab(tabRows(tabSel())), lk = tabLink();
+  if (payAll) { const n = rows.filter((r) => paySel.has(payKey(r))).length; payAll.checked = !!rows.length && n === rows.length; payAll.indeterminate = n > 0 && n < rows.length; }
   if (!rows.length) { const tr = document.createElement('tr'); td(tr, 'В табеле за этот месяц пока нет строк.', 'ok').colSpan = 13; tb.append(tr); return; }
   const tot = {done: 0, done_shifts: 0, work: 0, shifts: 0, hours: 0, off: 0, train: 0, cash_shifts: 0, advance: 0, cash_adv: 0};
   rows.forEach((r) => {
     const l = lk.get(r.id) || {cash_shifts: 0, cash_adv: 0};
     const tr = document.createElement('tr'); tr.dataset.key = r.id;
-    tdNode(tr, person(r.name)); td(tr, r.position);
+    const lab = document.createElement('label'); lab.className = 'chk';
+    const cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = paySel.has(payKey(r)); cb.setAttribute('aria-label', 'Выбрать ' + r.name);
+    cb.onchange = () => { if (cb.checked) paySel.add(payKey(r)); else paySel.delete(payKey(r)); savePaySel(); window.kxRerender(); };
+    lab.append(cb, person(r.name)); tdNode(tr, lab);
+    if (cb.checked) tr.classList.add('picked');
+    td(tr, r.position);
     [r.done, r.done_shifts, r.work, r.shifts, r.hours, r.off, r.train].forEach((v) => td(tr, v, 'num'));
     const cs = td(tr, /recep|fom|host/i.test(r.position) ? l.cash_shifts : null, 'num');
     td(tr, r.advance, 'num');
@@ -1195,8 +1307,7 @@ live('staff-rows', (tb) => {
   const tot = {rate_count: 0, shift_rate: 0, salary: 0};
   rows.forEach((r, i) => {
     const tr = document.createElement('tr'); tr.dataset.key = r.id;
-    td(tr, String(i + 1), 'lbl');
-    STF.forEach(([f, label, type]) => {
+    [STF[1], STF[0], ...STF.slice(2)].forEach(([f, label, type]) => {
       const v = r[f];
       const c = document.createElement('td'); c.className = 'ed' + (type === 'number' ? ' num' : '');
       c.textContent = v == null || v === '' ? '' : type === 'number' ? (f === 'rate_count' || f === 'norm_hours' ? String(+v) : fmt(v)) : type === 'date' ? v.slice(8, 10) + '.' + v.slice(5, 7) + '.' + v.slice(0, 4) : v;
@@ -1221,7 +1332,7 @@ live('staff-rows', (tb) => {
     del.append(b); tr.append(del); tb.append(tr);
   });
   const tr = document.createElement('tr'); tr.className = 'total';
-  td(tr, ''); td(tr, 'Итого', 'lbl'); td(tr, rows.length + ' чел.');
+  td(tr, 'Итого: ' + rows.length + ' чел.', 'lbl'); td(tr, '');
   td(tr, Math.round(tot.rate_count * 100) / 100, 'num'); td(tr, ''); td(tr, tot.salary, 'num');
   for (let k = 0; k < 6; k++) td(tr, '');
   tb.append(tr);
