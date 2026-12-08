@@ -98,6 +98,10 @@
   window.kxReloadStatuses = loadStatuses;
   // Запись с сайта: табель и штатное расписание (права проверяет база)
   const one = async (q) => { const {data, error} = await q; if (error) throw error; return data; };
+  window.kxAudit = {
+    page: (before, n) => { let q = sb.from('audit_log').select('*').order('id', {ascending: false}).limit(n || 300); if (before) q = q.lt('id', before); return one(q); },
+    people: () => one(sb.from('allowed_emails').select('email,note,role'))
+  };
   window.kxDb = {
     setDay: (id, day, value) => one(sb.rpc('tabel_set_day', {p_id: id, p_day: day, p_value: value})).then((d) => (Array.isArray(d) ? d[0] : d)),
     insert: (table, rows) => one(sb.from(table).insert(rows).select()),
@@ -106,6 +110,13 @@
   };
 
   const loadData = async () => {
+    if (window.kxRole === 'reception') {
+      ['shifts', 'ops', 'rooms', 'staff', 'astatus'].forEach((k) => dash.setBase(k, []));
+      dash.setBaseStatus('tabel', 'loading'); dash.refresh();
+      try { dash.setBase('tabel', await fetchAll('timesheet', ['month', 'row_no'])); } catch (e) { console.error(e); dash.setBaseStatus('tabel', 'error'); }
+      dash.refresh();
+      return;
+    }
     dash.setBaseStatus('ops', 'loading');
     dash.setBaseStatus('shifts', 'loading');
     dash.setBaseStatus('rooms', 'loading');
@@ -145,7 +156,7 @@
   let current = null;
   const enter = async (session) => {
     if (current === session.user.id) return;
-    const {data, error} = await sb.from('allowed_emails').select('email').limit(1);
+    const {data, error} = await sb.from('allowed_emails').select('email,role,note').eq('email', (session.user.email || '').toLowerCase()).limit(1);
     if (error || !data || !data.length) {
       await sb.auth.signOut();
       show('auth');
@@ -153,7 +164,11 @@
       return;
     }
     current = session.user.id;
-    $('who').textContent = session.user.email;
+    window.kxRole = data[0].role || 'manager';
+    $('app').dataset.role = window.kxRole;
+    $('who').textContent = (data[0].note || session.user.email).replace(/@kassa\.khotel$/, '');
+    if (window.kxRole === 'reception') { const h = document.querySelector('#app .head h1'); if (h) h.textContent = 'Табель'; }
+    try { if (!sessionStorage.getItem('kx-logged')) { sessionStorage.setItem('kx-logged', '1'); sb.rpc('log_event', {p_action: 'Вход'}).then(() => {}, () => {}); } } catch (e) {}
     show('app');
     if (!booted) {
       booted = true;
@@ -165,6 +180,7 @@
   };
 
   $('logout').addEventListener('click', async () => {
+    try { sessionStorage.removeItem('kx-logged'); } catch (e) {}
     await sb.auth.signOut();
     location.replace(location.pathname);
   });

@@ -262,3 +262,53 @@ create policy "allowed insert" on public.staff for insert to authenticated with 
 create policy "allowed update" on public.staff for update to authenticated using ((select private.is_allowed())) with check ((select private.is_allowed()));
 create policy "allowed delete" on public.staff for delete to authenticated using ((select private.is_allowed()));
 create trigger stamp_staff before insert or update on public.staff for each row execute function private.stamp_edit();
+
+-- ===== Роли и журнал изменений (09.12.2026) =====
+-- owner — всё и журнал; manager — всё, кроме журнала; reception — только табель (клетки дней через tabel_set_day)
+alter table public.allowed_emails add column if not exists role text not null default 'manager';
+alter table public.allowed_emails add constraint allowed_emails_role_check check (role in ('owner', 'manager', 'reception'));
+
+create or replace function private.my_role() returns text language sql stable security definer set search_path = '' as $$
+  select role from public.allowed_emails where email = lower(coalesce(auth.jwt() ->> 'email', ''));
+$$;
+create or replace function private.is_full() returns boolean language sql stable security definer set search_path = '' as $$
+  select coalesce((select role in ('owner', 'manager') from public.allowed_emails where email = lower(coalesce(auth.jwt() ->> 'email', ''))), false);
+$$;
+create or replace function private.is_owner() returns boolean language sql stable security definer set search_path = '' as $$
+  select coalesce((select role = 'owner' from public.allowed_emails where email = lower(coalesce(auth.jwt() ->> 'email', ''))), false);
+$$;
+revoke all on function private.my_role(), private.is_full(), private.is_owner() from public, anon;
+grant execute on function private.my_role(), private.is_full(), private.is_owner() to authenticated;
+
+-- Чтение кассы, сводки, статусов и штатного — только owner/manager (политики «full read/insert/update/delete»
+-- заменяют прежние «allowed …» на shifts, operations, cash_handovers, load_runs, rooms_daily, anom_status, staff);
+-- строки табеля добавляют/меняют/удаляют только owner/manager, клетки дней — все со входом через функцию:
+create or replace function public.tabel_set_day(p_id text, p_day int, p_value text)
+returns public.timesheet language plpgsql security definer set search_path = '' as $$
+declare r public.timesheet;
+begin
+  if not private.is_allowed() then raise exception 'нет доступа'; end if;
+  if p_day < 1 or p_day > 31 then raise exception 'неверный день'; end if;
+  update public.timesheet
+     set days = jsonb_set(days, array[p_day::text], to_jsonb(left(coalesce(p_value, ''), 40))), sheet_total = null,
+         updated_by = lower(coalesce(auth.jwt() ->> 'email', '')), updated_at = now()
+   where id = p_id
+  returning * into r;
+  return r;
+end;
+$$;
+create policy "owner reads all" on public.allowed_emails for select to authenticated using ((select private.is_owner()));
+
+-- Журнал: каждое изменение табеля, штатного, статусов нестыковок и списка доступа, плюс входы на сайт.
+-- Пишут только триггеры и log_event (security definer); читает только владелец.
+create table if not exists public.audit_log (
+  id bigint generated always as identity primary key, at timestamptz not null default now(),
+  actor text, tbl text not null, row_id text, action text not null, label text, changes jsonb not null default '{}'::jsonb);
+create index if not exists audit_log_at on public.audit_log (at desc);
+alter table public.audit_log enable row level security;
+revoke all on public.audit_log from anon, authenticated;
+grant select on public.audit_log to authenticated;
+create policy "owner read" on public.audit_log for select to authenticated using ((select private.is_owner()));
+-- private.audit(): after insert/update/delete на timesheet, staff, anom_status, allowed_emails;
+-- в changes — {поле: [было, стало]}, для табеля по дням: {"день 05": ["off", "12"]}.
+-- public.log_event(p_action): отметка «Вход» при открытии сайта.

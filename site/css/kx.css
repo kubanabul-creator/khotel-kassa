@@ -403,3 +403,13 @@ html,body{margin:0;padding:0}
 .kx #anom-list tbody td:nth-child(7){grid-column:1/-1;grid-row:4;color:var(--muted);font-size:13.5px;line-height:1.45}
 .kx #anom-list tbody td[colspan]{grid-column:1/-1}
 }
+/* Роль «ресепшен»: только календарь табеля */
+.kx[data-role="reception"] .promo,.kx[data-role="reception"] .head .tools,.kx[data-role="reception"] .head .lede,
+.kx[data-role="reception"] #tabel-card .rkpis,.kx[data-role="reception"] #tabel-card [data-print-tab],.kx[data-role="reception"] #tabel-xlsx,
+.kx[data-role="reception"] #tabel-pay,.kx[data-role="reception"] #tabel-people,.kx[data-role="reception"] #staff-card,.kx[data-role="reception"] #tabel-months,
+.kx[data-role="reception"] #tabel-add-person,.kx[data-role="reception"] #tabel-add-month{display:none!important}
+.kx[data-role="reception"] .tcal td.cn{cursor:default}
+.kx .audf{flex-direction:row;flex-wrap:wrap;gap:10px;margin-bottom:12px}
+.kx .audf .pick{flex:0 1 240px}.kx .audf .find{flex:1 1 220px}
+.kx table.audit td:first-child{white-space:nowrap}
+.kx[data-role="reception"] .mgr-only{display:none}

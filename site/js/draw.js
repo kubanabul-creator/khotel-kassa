@@ -15,21 +15,25 @@ applyTheme(saved, false);
 document.querySelectorAll('.kx .seg button[data-theme]').forEach((b) => b.addEventListener('click', () => applyTheme(b.dataset.theme, true)));
 
 // Вкладки
-const TABS = ['overview', 'rooms', 'anom', 'income', 'expenses', 'avans', 'tabel', 'week', 'analytics'];
+const TABS = ['overview', 'rooms', 'anom', 'income', 'expenses', 'avans', 'tabel', 'week', 'analytics', 'audit'];
 let current = 'overview';
+const ROLE = window.kxRole || 'manager';
+const ALLOWED = ROLE === 'reception' ? ['tabel'] : ROLE === 'owner' ? TABS : TABS.filter((t) => t !== 'audit');
+document.querySelectorAll('.kx .tabs [data-tab]').forEach((b) => { b.hidden = !ALLOWED.includes(b.dataset.tab); });
 const showTab = (id) => {
-  if (!TABS.includes(id)) id = 'overview';
+  if (!ALLOWED.includes(id)) id = ALLOWED.includes('overview') ? 'overview' : ALLOWED[0];
   current = id;
   document.querySelectorAll('.kx .tabs [data-tab]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tab === id)));
   document.querySelectorAll('.kx section.tab').forEach((s) => { s.hidden = s.id !== 'tab-' + id; });
-  document.querySelectorAll('.kx .period-only').forEach((e) => { e.hidden = id === 'week' || id === 'rooms' || id === 'tabel'; });
+  document.querySelectorAll('.kx .period-only').forEach((e) => { e.hidden = ['week', 'rooms', 'tabel', 'audit'].includes(id); });
   document.querySelectorAll('.kx .week-only').forEach((e) => { e.hidden = id !== 'week'; });
-  document.querySelectorAll('.kx .head .print-btn').forEach((e) => { e.hidden = id === 'rooms' || id === 'anom' || id === 'tabel'; });
+  document.querySelectorAll('.kx .head .print-btn').forEach((e) => { e.hidden = ['rooms', 'anom', 'tabel', 'audit'].includes(id); });
   dash.setLink('tab-' + id);
   const tb = document.querySelector('.kx .tabs [data-tab="' + id + '"]'), mc = document.getElementById('menu-cur');
   if (tb && mc) { const c = tb.cloneNode(true); c.querySelectorAll('.tbadge').forEach((x) => x.remove()); mc.textContent = c.textContent.trim(); }
   const sd = document.querySelector('.kx .side'); if (sd) { sd.classList.remove('open'); const mb = document.getElementById('menu-btn'); if (mb) mb.setAttribute('aria-expanded', 'false'); }
   if (window.kxRerender) window.kxRerender();
+  if (id === 'audit' && window.kxAuditOpen) window.kxAuditOpen();
 };
 window.kxShowTab = showTab;
 // Телефон: разделы в выпадающем меню
@@ -44,7 +48,7 @@ if (menuBtn) {
 document.querySelectorAll('.kx .tabs [data-tab]').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.tab)));
 document.querySelectorAll('.kx [data-goto]').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.goto)));
 const fromHash = (location.hash || '').replace('#tab-', '');
-showTab(TABS.includes(fromHash) ? fromHash : 'overview');
+showTab(ALLOWED.includes(fromHash) ? fromHash : ALLOWED[0]);
 // Печать: весь отчёт или одна вкладка (кнопка с data-print-tab)
 let printOnly = null;
 window.addEventListener('beforeprint', () => {
@@ -1159,8 +1163,8 @@ const tabelXlsx = () => {
   window.kxDownload(window.kxXlsx([
     {name: 'Итоги ' + m, rows: s1, widths: [26, 12, 10, 10, 10, 10, 8, 9, 10, 10, 12, 12, 40]},
     {name: 'Календарь ' + m, rows: s2, widths: [26, 12, ...days.map(() => 4.5), 7]},
-    {name: 'Штатное расписание', rows: [['№', ...STF.map((x) => x[1])]].concat(baseRows('staff').sort((a, b) => a.sort - b.sort).map((r, i) => [i + 1, ...STF.map(([f, , t]) => r[f] == null ? '' : t === 'number' ? +r[f] : t === 'date' ? r[f].slice(8, 10) + '.' + r[f].slice(5, 7) + '.' + r[f].slice(0, 4) : r[f])])),
-      widths: [5, 16, 28, 8, 14, 12, 12, 10, 12, 16, 30]}
+    {name: 'Штатное расписание', rows: [['№', ...STF.map((x) => x[1]), 'Итого за месяц']].concat(baseRows('staff').sort((a, b) => a.sort - b.sort).map((r, i) => [i + 1, ...STF.map(([f, , t]) => r[f] == null ? '' : t === 'number' ? +r[f] : t === 'date' ? r[f].slice(8, 10) + '.' + r[f].slice(5, 7) + '.' + r[f].slice(0, 4) : r[f]), staffMonth(r).v == null ? '' : Math.round(staffMonth(r).v)])),
+      widths: [5, 16, 28, 8, 14, 12, 12, 10, 12, 16, 30, 14]}
   ]), 'Табель K Hotel ' + monLabel(m) + '.xlsx');
 };
 const txb = document.getElementById('tabel-xlsx');
@@ -1224,7 +1228,7 @@ const dayMenu = (cell, r, day, raw) => {
   });
 };
 const personMenu = (cell, r) => {
-  if (!window.kxDb) return;
+  if (!window.kxDb || window.kxRole === 'reception') return;
   const raw = tabRaw(r.id) || {};
   openPop(cell, r.name + ' — ' + monLabel(r.month), (pp) => {
     const l1 = document.createElement('div'); l1.className = 'pl'; l1.textContent = 'Ф.И.О.'; pp.append(l1);
@@ -1304,9 +1308,10 @@ live('staff-rows', (tb) => {
   if (d.status !== 'ok') { const tr = document.createElement('tr'); td(tr, d.status === 'error' ? 'Не удалось загрузить штатное расписание.' : '—').colSpan = 12; tb.append(tr); return; }
   const rows = d.data.slice().sort((a, b) => (a.sort - b.sort) || String(a.full_name).localeCompare(b.full_name));
   staffNames.replaceChildren(...rows.filter((x) => x.full_name).map((x) => { const o = document.createElement('option'); o.value = x.full_name; return o; }));
-  const tot = {rate_count: 0, shift_rate: 0, salary: 0};
+  const tot = {rate_count: 0, shift_rate: 0, salary: 0, total: 0};
   rows.forEach((r, i) => {
     const tr = document.createElement('tr'); tr.dataset.key = r.id;
+    const monthTotal = staffMonth(r);
     [STF[1], STF[0], ...STF.slice(2)].forEach(([f, label, type]) => {
       const v = r[f];
       const c = document.createElement('td'); c.className = 'ed' + (type === 'number' ? ' num' : '');
@@ -1322,6 +1327,10 @@ live('staff-rows', (tb) => {
       c.onclick = edit; c.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); edit(); } };
       tr.append(c);
       if (tot[f] != null && v != null) tot[f] += +v;
+      if (f === 'salary') {
+        const t = td(tr, monthTotal.v, 'num'); t.classList.add('strong'); t.title = monthTotal.how;
+        tot.total += monthTotal.v || 0;
+      }
     });
     const del = document.createElement('td'); del.className = 'noprint';
     const b = document.createElement('button'); b.type = 'button'; b.className = 'link danger'; b.textContent = '✕'; b.title = 'Удалить строку';
@@ -1334,14 +1343,106 @@ live('staff-rows', (tb) => {
   const tr = document.createElement('tr'); tr.className = 'total';
   td(tr, 'Итого: ' + rows.length + ' чел.', 'lbl'); td(tr, '');
   td(tr, Math.round(tot.rate_count * 100) / 100, 'num'); td(tr, ''); td(tr, tot.salary, 'num');
-  for (let k = 0; k < 6; k++) td(tr, '');
+  const tt = td(tr, tot.total, 'num'); tt.title = 'Сумма колонки «Итого за месяц»';
+  for (let k = 0; k < 5; k++) td(tr, '');
   tb.append(tr);
 });
+// «Итого за месяц» в штатном: оклад × ставок, иначе ставка за смену × смены по графику в выбранном месяце табеля
+function staffMonth(r) {
+  if (r.salary != null && r.salary !== '') { const k = r.rate_count == null ? 1 : +r.rate_count; return {v: +r.salary * k, how: 'Оклад ' + fmt(r.salary) + ' × ставок ' + k}; }
+  if (r.shift_rate != null && r.shift_rate !== '') {
+    const m = tabSel(), k = window.kxNameKey(r.full_name), p = String(r.position || '').toLowerCase();
+    const same = tabRows(m).filter((x) => window.kxNameKey(x.name) === k);
+    const t = same.find((x) => String(x.position || '').toLowerCase() === p) || same[0];
+    if (!t) return {v: null, how: 'Нет в табеле за ' + (m ? monLabel(m) : 'месяц') + ': не из чего посчитать смены'};
+    return {v: +r.shift_rate * t.shifts, how: 'Ставка ' + fmt(r.shift_rate) + ' × ' + t.shifts + ' смен по графику (' + monLabel(m) + ')'};
+  }
+  return {v: null, how: 'Впишите оклад или ставку за смену'};
+}
 const staffAdd = document.getElementById('staff-add');
 if (staffAdd) staffAdd.onclick = async () => {
   if (!window.kxDb) return;
   const sort = Math.max(0, ...baseRows('staff').map((x) => +x.sort || 0)) + 1;
   try { (await window.kxDb.insert('staff', [{sort, position: '', full_name: '', rate_count: 1, norm_hours: 12}])).forEach((row) => putRow('staff', row)); } catch (e) { fail(e); }
+};
+
+// Вкладка «Изменения» (только владелец)
+const AUD_TBL = {timesheet: 'Табель', staff: 'Штатное расписание', anom_status: 'Нестыковки', allowed_emails: 'Доступ', site: 'Вход на сайт'};
+const AUD_ACT = {INSERT: 'Добавил(а)', UPDATE: 'Изменил(а)', DELETE: 'Удалил(а)', 'Вход': 'Вошёл(ла) на сайт'};
+const AUD_F = {name: 'ФИО', full_name: 'ФИО', position: 'Должность', norm_hours: 'Норма, ч', advance: 'Аванс', note: 'Примечание', month: 'Месяц', days: 'Дни',
+  rate_count: 'Ставок', shift_rate: 'Ставка за смену', salary: 'Оклад', schedule: 'График', hired: 'Дата приёма', phone: 'Телефон', status: 'Статус', key: 'Нестыковка',
+  email: 'Логин', role: 'Роль'};
+const ROLE_RU = {owner: 'владелец', manager: 'бухгалтер', reception: 'ресепшен'};
+let audRows = [], audPeople = new Map(), audLoaded = false, audEnd = false;
+const audWho = (e) => { const p = audPeople.get(String(e || '').toLowerCase()); return p && p.note ? p.note : whoLogin(e) || '—'; };
+const audKeyText = () => {
+  const m = new Map();
+  ['anom', 'tabanom'].forEach((id) => { const d = dash.data(id); if (d.status === 'ok') d.data.forEach((x) => m.set(x.k, x.type + ': ' + x.text)); });
+  return m;
+};
+const audWhat = (r, km) => {
+  if (r.tbl === 'anom_status') return km.get(r.label) || r.label || '';
+  if (r.tbl === 'timesheet' && r.label) { const [n, mo] = r.label.split(' · '); return n + (mo ? ', ' + monLabel(mo) : ''); }
+  return r.label || '';
+};
+const audChanges = (r) => {
+  const c = r.changes || {};
+  return Object.keys(c).sort().map((k) => {
+    const [a, b] = c[k];
+    const lab = /^день /.test(k) ? (+k.slice(5)) + ' число' : AUD_F[k] || k;
+    const fmtv = (v) => v == null || v === '' ? 'пусто' : k === 'role' ? (ROLE_RU[v] || v) : v === 'off' ? 'выходной' : String(v);
+    if (r.action === 'INSERT') return lab + ': ' + fmtv(b);
+    if (r.action === 'DELETE') return lab + ': ' + fmtv(a);
+    return lab + ': ' + fmtv(a) + ' → ' + fmtv(b);
+  }).join('; ');
+};
+const audWhen = (iso) => { const d = new Date(iso); const p = (n) => String(n).padStart(2, '0'); return p(d.getDate()) + '.' + p(d.getMonth() + 1) + '.' + d.getFullYear() + ' ' + p(d.getHours()) + ':' + p(d.getMinutes()); };
+const audFiltered = () => {
+  const w = (document.getElementById('audit-who') || {}).value || '', sct = (document.getElementById('audit-sec') || {}).value || '';
+  const q = norm((document.getElementById('audit-q') || {}).value || ''), km = audKeyText();
+  return audRows.filter((r) => (!w || r.actor === w) && (!sct || r.tbl === sct)).map((r) => ({r, who: audWho(r.actor), what: audWhat(r, km), ch: audChanges(r)}))
+    .filter((x) => !q || norm(x.who + ' ' + x.what + ' ' + x.ch + ' ' + (AUD_TBL[x.r.tbl] || '')).includes(q));
+};
+const audRender = () => {
+  const tb = document.getElementById('audit-rows'); if (!tb) return;
+  tb.replaceChildren();
+  const list = audFiltered();
+  if (!list.length) { const tr = document.createElement('tr'); td(tr, audLoaded ? 'Изменений не найдено.' : 'Загружаем…', 'ok').colSpan = 6; tb.append(tr); }
+  list.forEach((x) => {
+    const tr = document.createElement('tr');
+    td(tr, audWhen(x.r.at), 'lbl'); tdNode(tr, person(x.who)); td(tr, AUD_TBL[x.r.tbl] || x.r.tbl);
+    const a = td(tr, AUD_ACT[x.r.action] || x.r.action); a.className = x.r.action === 'DELETE' ? 'down' : x.r.action === 'INSERT' ? 'ok' : '';
+    td(tr, x.what); td(tr, x.ch).classList.add('atext');
+    tb.append(tr);
+  });
+  const sel = document.getElementById('audit-who');
+  if (sel && sel.options.length <= 1) {
+    [...new Set(audRows.map((r) => r.actor))].forEach((e) => { const o = document.createElement('option'); o.value = e; o.textContent = audWho(e); sel.append(o); });
+  }
+  const more = document.getElementById('audit-more'); if (more) more.hidden = audEnd;
+  const info = document.getElementById('audit-info'); if (info) info.textContent = audRows.length ? 'Загружено записей: ' + audRows.length + (audEnd ? ' (все).' : '.') : '';
+};
+const audLoad = async (more) => {
+  if (!window.kxAudit) return;
+  try {
+    if (!audPeople.size) (await window.kxAudit.people()).forEach((p) => audPeople.set(p.email, p));
+    const before = more && audRows.length ? audRows[audRows.length - 1].id : null;
+    const page = await window.kxAudit.page(before, 300);
+    audRows = more ? audRows.concat(page) : page; audEnd = page.length < 300; audLoaded = true;
+  } catch (e) { console.error(e); audLoaded = true; }
+  audRender();
+};
+window.kxAuditOpen = () => { if (window.kxRole === 'owner') audLoad(false); };
+['audit-who', 'audit-sec'].forEach((id) => { const el = document.getElementById(id); if (el) el.addEventListener('change', audRender); });
+const aq = document.getElementById('audit-q'); if (aq) aq.addEventListener('input', audRender);
+const ar = document.getElementById('audit-reload'); if (ar) ar.onclick = () => audLoad(false);
+const am = document.getElementById('audit-more'); if (am) am.onclick = () => audLoad(true);
+const ax = document.getElementById('audit-xlsx');
+if (ax) ax.onclick = () => {
+  const list = audFiltered(); if (!list.length || !window.kxXlsx) return;
+  window.kxDownload(window.kxXlsx([{name: 'Изменения', rows: [['Когда', 'Кто', 'Логин', 'Раздел', 'Действие', 'Что', 'Изменения']]
+    .concat(list.map((x) => [audWhen(x.r.at), x.who, whoLogin(x.r.actor), AUD_TBL[x.r.tbl] || x.r.tbl, AUD_ACT[x.r.action] || x.r.action, x.what, x.ch])),
+    widths: [17, 22, 18, 18, 18, 34, 80]}]), 'Изменения K Hotel.xlsx');
 };
 
 // Вкладка «Авансы и выдачи»
