@@ -404,12 +404,42 @@ html,body{margin:0;padding:0}
 .kx #anom-list tbody td[colspan]{grid-column:1/-1}
 }
 /* Роль «ресепшен»: только календарь табеля */
-.kx[data-role="reception"] .promo,.kx[data-role="reception"] .head .tools,.kx[data-role="reception"] .head .lede,
-.kx[data-role="reception"] #tabel-card .rkpis,.kx[data-role="reception"] #tabel-card [data-print-tab],.kx[data-role="reception"] #tabel-xlsx,
-.kx[data-role="reception"] #tabel-pay,.kx[data-role="reception"] #tabel-people,.kx[data-role="reception"] #staff-card,.kx[data-role="reception"] #tabel-months,
-.kx[data-role="reception"] #tabel-add-person,.kx[data-role="reception"] #tabel-add-month{display:none!important}
-.kx[data-role="reception"] .tcal td.cn{cursor:default}
+.kx[data-tcal="1"] .promo,.kx[data-tcal="1"] .head .tools,.kx[data-tcal="1"] .head .lede,
+.kx[data-tcal="1"] #tabel-card .rkpis,.kx[data-tcal="1"] #tabel-card [data-print-tab],.kx[data-tcal="1"] #tabel-xlsx,
+.kx[data-tcal="1"] #tabel-pay,.kx[data-tcal="1"] #tabel-people,.kx[data-tcal="1"] #staff-card,.kx[data-tcal="1"] #tabel-months,
+.kx[data-tcal="1"] #tabel-add-person,.kx[data-tcal="1"] #tabel-add-month{display:none!important}
+.kx[data-tcal="1"] .tcal td.cn{cursor:default}
 .kx .audf{flex-direction:row;flex-wrap:wrap;gap:10px;margin-bottom:12px}
 .kx .audf .pick{flex:0 1 240px}.kx .audf .find{flex:1 1 220px}
 .kx table.audit td:first-child{white-space:nowrap}
-.kx[data-role="reception"] .mgr-only{display:none}
+.kx[data-tcal="1"] .mgr-only{display:none}
+.kx[data-nocash="1"] .promo,.kx[data-nocash="1"] .head .tools,.kx[data-nocash="1"] .head .lede{display:none!important}
+/* Имя: на телефоне в табеле — только имя, на компьютере — полностью */
+.kx .who .nm-s{display:none}
+@media(max-width:640px){#tab-tabel .who .nm-f{display:none}#tab-tabel .who .nm-s{display:inline}}
+/* Меню: раздел «Настройки» */
+.kx .tabsec{font-size:11.5px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);padding:14px 12px 4px}
+/* Доступы */
+.kx .btn.primary{background:var(--blue);border-color:var(--blue);color:#fff}
+.kx .btn.primary:hover:not(:disabled){background:color-mix(in srgb,var(--blue) 88%,#000);color:#fff}
+.kx .btn.sm{padding:6px 10px;font-size:13px;box-shadow:none}
+.kx .acc-state{font-size:13.5px;font-weight:600;color:var(--orange)}
+.kx .acc-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:14px}
+.kx .acc-person{border:1px solid var(--line);border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:12px;background:var(--panel)}
+.kx .acc-person.dirty{border-color:var(--orange);box-shadow:0 0 0 1px var(--orange)}
+.kx .acc-h{display:flex;flex-direction:column;gap:2px}
+.kx .acc-h .who{font-weight:700;font-size:15.5px}
+.kx .acc-h small{color:var(--muted);font-size:12.5px;padding-left:38px}
+.kx .acc-note{display:flex;flex-direction:column;gap:4px;font-size:12.5px;color:var(--muted)}
+.kx .acc-note input{font:inherit;font-size:14px;padding:8px 10px;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--ink)}
+.kx .acc-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:6px}
+.kx .acc-chk{padding:6px 8px;border-radius:10px;background:var(--soft);font-size:14px;align-items:flex-start}
+.kx .acc-chk span{line-height:1.35}
+.kx .acc-act{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.kx .acc-act .link.danger{margin-left:auto}
+.kx .acc-help{margin-top:16px;font-size:14px;color:var(--muted)}
+.kx .acc-help summary{cursor:pointer;font-weight:600;color:var(--ink)}
+.kx .acc-help pre{white-space:pre-wrap;word-break:break-word;background:var(--soft);padding:10px;border-radius:10px;font-size:12.5px;color:var(--ink)}
+@media(max-width:640px){.kx .acc-list{grid-template-columns:minmax(0,1fr)}.kx .acc-h small{padding-left:0}}
+@media(max-width:640px){.kx .agroups{flex-wrap:wrap;overflow:visible}.kx .agroups button{height:32px;padding:0 10px;font-size:13px}.kx .audf .pick{flex:1 1 100%}}
+.kx[data-tcal="1"] #tabel-card .sub{display:none}

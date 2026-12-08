@@ -4,6 +4,7 @@
   python3 scripts/users.py add elnura --name "Эльнура, бухгалтер"   добавить (пароль спросит)
   python3 scripts/users.py add burul --name "Бурул" --role reception   ресепшен: видит только календарь табеля
   python3 scripts/users.py role burul manager                         поменять роль (owner, manager, reception)
+Какие разделы видит сотрудник, владелец меняет галочками на сайте: вкладка «Доступы».
   python3 scripts/users.py password elnura                           задать новый пароль
   python3 scripts/users.py remove elnura                             убрать доступ
   python3 scripts/users.py list                                      кто имеет доступ
@@ -23,7 +24,9 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DOMAIN = "kassa.khotel"
 ROLES = ("owner", "manager", "reception")
-ROLE_RU = {"owner": "владелец", "manager": "бухгалтер/управляющий", "reception": "ресепшен (только табель)"}
+# Разделы сайта по умолчанию; дальше владелец меняет их галочками во вкладке «Доступы»
+PERMS = {"owner": [], "manager": ["overview", "rooms", "anom", "income", "expenses", "avans", "tabel", "week", "analytics"], "reception": ["tabel_cal"]}
+ROLE_RU = {"owner": "владелец", "manager": "все разделы (по умолчанию)", "reception": "только календарь табеля (по умолчанию)"}
 LOGIN_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{2,31}$")
 
 
@@ -76,7 +79,7 @@ class Admin:
 
     def allow(self, email, note, role="manager"):
         self.call("POST", "/rest/v1/allowed_emails", "добавить в список доступа",
-                  params={"on_conflict": "email"}, data=json.dumps({"email": email, "note": note, "role": role}),
+                  params={"on_conflict": "email"}, data=json.dumps({"email": email, "note": note, "role": role, "perms": PERMS.get(role, [])}),
                   headers={"Prefer": "resolution=merge-duplicates,return=minimal"})
 
     def set_role(self, email, role):

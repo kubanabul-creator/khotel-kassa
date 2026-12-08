@@ -46,6 +46,8 @@
 <button type="button" role="tab" data-tab="tabel" aria-selected="false"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="2.5"/><path d="M3 9h18M8 2.5v4M16 2.5v4"/><path d="M7.5 13h2M11 13h2M14.5 13h2M7.5 16.5h2M11 16.5h2"/></svg>Табель</button>
 <button type="button" role="tab" data-tab="week" aria-selected="false"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2.5"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>Неделя</button>
 <button type="button" role="tab" data-tab="analytics" aria-selected="false"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 6-6"/><path d="M16 8h4v4"/></svg>Аналитика</button>
+<div class="tabsec" id="tabsec-settings" hidden>Настройки</div>
+<button type="button" role="tab" data-tab="access" aria-selected="false" hidden><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="2.5"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/><path d="M12 14.5v2.5"/></svg>Доступы</button>
 <button type="button" role="tab" data-tab="audit" aria-selected="false" hidden><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8v4l3 2"/><path d="M3.05 11a9 9 0 1 1 .5 4"/><path d="M3 4v5h5"/></svg>Изменения</button>
 </nav>
 <div class="seg" role="group" aria-label="Тема">
@@ -432,9 +434,22 @@
 </div>
 </section>
 
+<section class="tab" id="tab-access" role="tabpanel" hidden>
+<div class="card" id="access-card">
+<div class="card-h"><div><h2>Доступы</h2><p class="sub">Отметьте галочками, какие разделы видит каждый сотрудник, и нажмите «Сохранить». Сотрудник увидит новые разделы, когда обновит страницу. Разделы «Доступы» и «Изменения» видите только вы.</p></div>
+<div class="card-tools noprint"><span class="acc-state" id="acc-state" aria-live="polite"></span><button type="button" class="btn primary" id="acc-save" disabled>Сохранить</button></div></div>
+<div class="acc-list" id="acc-list"><p class="empty-msg">Загружаем…</p></div>
+<details class="acc-help"><summary>Как добавить нового сотрудника</summary>
+<p>Логин и пароль создаются на компьютере владельца командой (пароль вводится в терминале и нигде не показывается):</p>
+<pre>python3 scripts/users.py add aigul --name "Айгуль, старшая housekeeping" --role reception</pre>
+<p>После этого сотрудник появится в этом списке, и здесь можно отметить нужные разделы. «Закрыть доступ» убирает человека из списка: войти он больше не сможет.</p>
+</details>
+</div>
+</section>
+
 <section class="tab" id="tab-audit" role="tabpanel" hidden>
 <div class="card" id="audit-card">
-<div class="card-h"><div><h2>Изменения на сайте</h2><p class="sub">Кто, когда и что поменял: табель, штатное расписание, статусы нестыковок, список доступа, входы на сайт. Записывает сама база, изменить или удалить запись нельзя. Видит только владелец.</p></div>
+<div class="card-h"><div><h2>Изменения на сайте</h2><p class="sub">Кто, когда и что поменял: табель, штатное расписание, статусы нестыковок, список доступа, входы на сайт. Записывает сама база, изменить или удалить запись нельзя. Видите только вы.</p></div>
 <div class="card-tools noprint">
 <button type="button" class="btn" id="audit-reload"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg>Обновить</button>
 <button type="button" class="btn" id="audit-xlsx"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/><path d="M9 13l4 5M13 13l-4 5"/></svg>Excel</button>

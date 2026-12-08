@@ -98,6 +98,11 @@
   window.kxReloadStatuses = loadStatuses;
   // Запись с сайта: табель и штатное расписание (права проверяет база)
   const one = async (q) => { const {data, error} = await q; if (error) throw error; return data; };
+  window.kxAccess = {
+    list: () => one(sb.from('allowed_emails').select('email,note,role,perms,added_at').order('added_at')),
+    save: (email, patch) => one(sb.from('allowed_emails').update(patch).eq('email', email).select().single()),
+    remove: (email) => one(sb.from('allowed_emails').delete().eq('email', email))
+  };
   window.kxAudit = {
     page: (before, n) => { let q = sb.from('audit_log').select('*').order('id', {ascending: false}).limit(n || 300); if (before) q = q.lt('id', before); return one(q); },
     people: () => one(sb.from('allowed_emails').select('email,note,role'))
@@ -110,10 +115,19 @@
   };
 
   const loadData = async () => {
-    if (window.kxRole === 'reception') {
-      ['shifts', 'ops', 'rooms', 'staff', 'astatus'].forEach((k) => dash.setBase(k, []));
-      dash.setBaseStatus('tabel', 'loading'); dash.refresh();
-      try { dash.setBase('tabel', await fetchAll('timesheet', ['month', 'row_no'])); } catch (e) { console.error(e); dash.setBaseStatus('tabel', 'error'); }
+    const C = window.kxCan || {};
+    if (!C.cash) {
+      // Без кассы: только разрешённые разделы, остальное — пустое
+      ['shifts', 'ops', 'astatus'].forEach((k) => dash.setBase(k, []));
+      if (!C.tabel) dash.setBase('staff', []);
+      if (!C.rooms) dash.setBase('rooms', []);
+      if (!C.tabelCal) dash.setBase('tabel', []);
+      dash.refresh();
+      const jobs = [];
+      if (C.tabelCal) jobs.push(fetchAll('timesheet', ['month', 'row_no']).then((r) => dash.setBase('tabel', r), () => dash.setBaseStatus('tabel', 'error')));
+      if (C.tabel) jobs.push(fetchAll('staff', ['sort', 'full_name']).then((r) => dash.setBase('staff', r), () => dash.setBaseStatus('staff', 'error')));
+      if (C.rooms) jobs.push(fetchAll('rooms_daily', ['date', 'room']).then((r) => dash.setBase('rooms', r), () => dash.setBaseStatus('rooms', 'error')));
+      await Promise.all(jobs);
       dash.refresh();
       return;
     }
@@ -156,7 +170,7 @@
   let current = null;
   const enter = async (session) => {
     if (current === session.user.id) return;
-    const {data, error} = await sb.from('allowed_emails').select('email,role,note').eq('email', (session.user.email || '').toLowerCase()).limit(1);
+    const {data, error} = await sb.from('allowed_emails').select('email,role,note,perms').eq('email', (session.user.email || '').toLowerCase()).limit(1);
     if (error || !data || !data.length) {
       await sb.auth.signOut();
       show('auth');
@@ -165,9 +179,15 @@
     }
     current = session.user.id;
     window.kxRole = data[0].role || 'manager';
+    const ALL = ['overview', 'rooms', 'anom', 'income', 'expenses', 'avans', 'tabel', 'week', 'analytics'];
+    window.kxPerms = window.kxRole === 'owner' ? ALL.concat('audit', 'access') : (data[0].perms || []);
+    const P = window.kxPerms, has = (...x) => x.some((k) => P.includes(k));
+    window.kxCan = {cash: has('overview', 'income', 'expenses', 'avans', 'week', 'analytics', 'anom'), rooms: has('rooms', 'overview', 'anom'),
+      anom: has('anom'), tabel: has('tabel'), tabelCal: has('tabel', 'tabel_cal')};
     $('app').dataset.role = window.kxRole;
+    $('app').dataset.tcal = window.kxCan.tabelCal && !window.kxCan.tabel ? '1' : '';
+    $('app').dataset.nocash = window.kxCan.cash ? '' : '1';
     $('who').textContent = (data[0].note || session.user.email).replace(/@kassa\.khotel$/, '');
-    if (window.kxRole === 'reception') { const h = document.querySelector('#app .head h1'); if (h) h.textContent = 'Табель'; }
     try { if (!sessionStorage.getItem('kx-logged')) { sessionStorage.setItem('kx-logged', '1'); sb.rpc('log_event', {p_action: 'Вход'}).then(() => {}, () => {}); } } catch (e) {}
     show('app');
     if (!booted) {

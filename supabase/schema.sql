@@ -312,3 +312,15 @@ create policy "owner read" on public.audit_log for select to authenticated using
 -- private.audit(): after insert/update/delete на timesheet, staff, anom_status, allowed_emails;
 -- в changes — {поле: [было, стало]}, для табеля по дням: {"день 05": ["off", "12"]}.
 -- public.log_event(p_action): отметка «Вход» при открытии сайта.
+
+-- ===== Доступ по разделам (09.12.2026) =====
+alter table public.allowed_emails add column if not exists perms text[] not null default '{}';
+create or replace function private.has_perm(p text[]) returns boolean language sql stable security definer set search_path = '' as $$
+  select coalesce((select role = 'owner' or perms && p from public.allowed_emails where email = lower(coalesce(auth.jwt() ->> 'email', ''))), false);
+$$;
+-- Политики «perm …»: касса (shifts, operations, cash_handovers, load_runs) — любой из overview/income/expenses/avans/week/analytics/anom;
+-- rooms_daily — rooms/overview/anom; anom_status — anom; staff — tabel; timesheet: чтение — tabel/tabel_cal, строки — tabel;
+-- tabel_set_day проверяет tabel/tabel_cal. Владелец меняет perms и note (grant update (perms, note)) и может удалить строку (кроме владельца).
+grant update (perms, note), delete on public.allowed_emails to authenticated;
+create policy "owner update" on public.allowed_emails for update to authenticated using ((select private.is_owner())) with check ((select private.is_owner()));
+create policy "owner delete" on public.allowed_emails for delete to authenticated using ((select private.is_owner()) and role <> 'owner');

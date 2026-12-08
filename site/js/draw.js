@@ -15,25 +15,34 @@ applyTheme(saved, false);
 document.querySelectorAll('.kx .seg button[data-theme]').forEach((b) => b.addEventListener('click', () => applyTheme(b.dataset.theme, true)));
 
 // Вкладки
-const TABS = ['overview', 'rooms', 'anom', 'income', 'expenses', 'avans', 'tabel', 'week', 'analytics', 'audit'];
+const TABS = ['overview', 'rooms', 'anom', 'income', 'expenses', 'avans', 'tabel', 'week', 'analytics', 'audit', 'access'];
 let current = 'overview';
-const ROLE = window.kxRole || 'manager';
-const ALLOWED = ROLE === 'reception' ? ['tabel'] : ROLE === 'owner' ? TABS : TABS.filter((t) => t !== 'audit');
+const PERMS = window.kxPerms || [];
+const ALLOWED = TABS.filter((t) => PERMS.includes(t) || (t === 'tabel' && PERMS.includes('tabel_cal')));
+if (!ALLOWED.length) ALLOWED.push('overview');
 document.querySelectorAll('.kx .tabs [data-tab]').forEach((b) => { b.hidden = !ALLOWED.includes(b.dataset.tab); });
+const tsec = document.getElementById('tabsec-settings'); if (tsec) tsec.hidden = !ALLOWED.includes('access') && !ALLOWED.includes('audit');
+if (!window.kxPerms || (!window.kxPerms.length && window.kxRole !== 'owner')) {
+  const m = document.querySelector('.kx .main');
+  if (m && window.kxPerms) { const p = document.createElement('div'); p.className = 'card'; p.innerHTML = '<h2>Нет доступных разделов</h2><p class="sub">Владелец ещё не открыл вам ни одного раздела. Обратитесь к нему и обновите страницу.</p>'; m.prepend(p); }
+}
 const showTab = (id) => {
   if (!ALLOWED.includes(id)) id = ALLOWED.includes('overview') ? 'overview' : ALLOWED[0];
   current = id;
   document.querySelectorAll('.kx .tabs [data-tab]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tab === id)));
   document.querySelectorAll('.kx section.tab').forEach((s) => { s.hidden = s.id !== 'tab-' + id; });
-  document.querySelectorAll('.kx .period-only').forEach((e) => { e.hidden = ['week', 'rooms', 'tabel', 'audit'].includes(id); });
+  document.querySelectorAll('.kx .period-only').forEach((e) => { e.hidden = ['week', 'rooms', 'tabel', 'audit', 'access'].includes(id); });
   document.querySelectorAll('.kx .week-only').forEach((e) => { e.hidden = id !== 'week'; });
-  document.querySelectorAll('.kx .head .print-btn').forEach((e) => { e.hidden = ['rooms', 'anom', 'tabel', 'audit'].includes(id); });
+  document.querySelectorAll('.kx .head .print-btn').forEach((e) => { e.hidden = ['rooms', 'anom', 'tabel', 'audit', 'access'].includes(id); });
   dash.setLink('tab-' + id);
+  const H1 = {rooms: 'Сводка по номерам', anom: 'Нестыковки', tabel: 'Табель', access: 'Доступы', audit: 'Журнал изменений'};
+  const h1 = document.querySelector('#app .head h1'); if (h1) h1.textContent = H1[id] || 'Движение денег';
   const tb = document.querySelector('.kx .tabs [data-tab="' + id + '"]'), mc = document.getElementById('menu-cur');
   if (tb && mc) { const c = tb.cloneNode(true); c.querySelectorAll('.tbadge').forEach((x) => x.remove()); mc.textContent = c.textContent.trim(); }
   const sd = document.querySelector('.kx .side'); if (sd) { sd.classList.remove('open'); const mb = document.getElementById('menu-btn'); if (mb) mb.setAttribute('aria-expanded', 'false'); }
   if (window.kxRerender) window.kxRerender();
   if (id === 'audit' && window.kxAuditOpen) window.kxAuditOpen();
+  if (id === 'access' && window.kxAccessOpen) window.kxAccessOpen();
 };
 window.kxShowTab = showTab;
 // Телефон: разделы в выпадающем меню
@@ -186,10 +195,24 @@ const chip = (label, color, letter) => {
   s.append(a, document.createTextNode(label));
   return s;
 };
+// Имя без фамилии (для телефона): «Kenenbaeva Zhanara» → «Zhanara», «Kylychbek uulu Taalai» → «Taalai»
+const SURNAME = /(ov|ev|ova|eva|in|ina|aya|iy|ova|ов|ев|ова|ева|ин|ина|ая|ий|ко|enko|uk|yk)$/i;
+const firstName = (name) => {
+  const t = String(name || '').trim().split(/\s+/);
+  if (t.length < 2) return t[0] || '';
+  const u = t.findIndex((x) => /^(uulu|kyzy|уулу|кызы)$/i.test(x));
+  if (u >= 0 && t[u + 1]) return t[u + 1];
+  return SURNAME.test(t[0]) ? t[1] : t[0];
+};
 const person = (name) => {
   if (!name) return document.createTextNode('—');
   let h = 0; for (const ch of name) h = (h * 31 + ch.charCodeAt(0)) % 997;
-  return chip(name, AVC[h % AVC.length], name.slice(0, 1).toUpperCase());
+  const c = chip('', AVC[h % AVC.length], name.slice(0, 1).toUpperCase());
+  const short = firstName(name);
+  const f = document.createElement('span'); f.className = 'nm-f'; f.textContent = name;
+  c.append(f);
+  if (short && short !== name) { const sh = document.createElement('span'); sh.className = 'nm-s'; sh.textContent = short; c.append(sh); c.title = name; }
+  return c;
 };
 const tdNode = (tr, node, cls) => { const c = document.createElement('td'); if (cls) c.className = cls; c.append(node); tr.append(c); return c; };
 // Блоки, которые перерисовываются при смене вкладки, ширины окна или настроек
@@ -1228,7 +1251,7 @@ const dayMenu = (cell, r, day, raw) => {
   });
 };
 const personMenu = (cell, r) => {
-  if (!window.kxDb || window.kxRole === 'reception') return;
+  if (!window.kxDb || !(window.kxCan && window.kxCan.tabel)) return;
   const raw = tabRaw(r.id) || {};
   openPop(cell, r.name + ' — ' + monLabel(r.month), (pp) => {
     const l1 = document.createElement('div'); l1.className = 'pl'; l1.textContent = 'Ф.И.О.'; pp.append(l1);
@@ -1444,6 +1467,87 @@ if (ax) ax.onclick = () => {
     .concat(list.map((x) => [audWhen(x.r.at), x.who, whoLogin(x.r.actor), AUD_TBL[x.r.tbl] || x.r.tbl, AUD_ACT[x.r.action] || x.r.action, x.what, x.ch])),
     widths: [17, 22, 18, 18, 18, 34, 80]}]), 'Изменения K Hotel.xlsx');
 };
+
+// Вкладка «Доступы» (только владелец)
+const SECTIONS = [['overview', 'Обзор'], ['rooms', 'Сводка'], ['anom', 'Нестыковки'], ['income', 'Откуда деньги'], ['expenses', 'Расходы'], ['avans', 'Авансы и выдачи'],
+  ['tabel', 'Табель полностью (отчёты, зарплата, штатное)'], ['tabel_cal', 'Табель: только календарь смен'], ['week', 'Неделя'], ['analytics', 'Аналитика']];
+const PRESETS = [['Все разделы', SECTIONS.map((x) => x[0]).filter((x) => x !== 'tabel_cal')], ['Только календарь табеля', ['tabel_cal']], ['Снять все', []]];
+let accRows = [], accDirty = new Map();
+const accState = () => {
+  const st = document.getElementById('acc-state'), sv = document.getElementById('acc-save');
+  if (sv) sv.disabled = !accDirty.size;
+  if (st) st.textContent = accDirty.size ? 'Есть несохранённые изменения: ' + accDirty.size : '';
+};
+const accRender = () => {
+  const box = document.getElementById('acc-list'); if (!box) return;
+  box.replaceChildren();
+  if (!accRows.length) { const p = document.createElement('p'); p.className = 'empty-msg'; p.textContent = 'Список пуст.'; box.append(p); return; }
+  accRows.forEach((u) => {
+    const cur = accDirty.get(u.email) || {perms: u.perms || [], note: u.note || ''};
+    const card = document.createElement('div'); card.className = 'acc-person' + (accDirty.has(u.email) ? ' dirty' : '');
+    const head = document.createElement('div'); head.className = 'acc-h';
+    head.append(person(cur.note || whoLogin(u.email)));
+    const lg = document.createElement('small'); lg.textContent = u.email.endsWith('@kassa.khotel') ? 'логин: ' + whoLogin(u.email) : 'вход по почте: ' + u.email;
+    head.append(lg);
+    card.append(head);
+    if (u.role === 'owner') {
+      const p = document.createElement('p'); p.className = 'sub'; p.textContent = 'Владелец: видит все разделы, «Доступы» и «Изменения». Менять нельзя.';
+      card.append(p); box.append(card); return;
+    }
+    const set = (perms, note) => {
+      const same = JSON.stringify([...perms].sort()) === JSON.stringify([...(u.perms || [])].sort()) && note === (u.note || '');
+      if (same) accDirty.delete(u.email); else accDirty.set(u.email, {perms, note});
+      accRender(); accState();
+    };
+    const nl = document.createElement('label'); nl.className = 'acc-note';
+    const ns = document.createElement('span'); ns.textContent = 'Имя и должность';
+    const ni = document.createElement('input'); ni.type = 'text'; ni.value = cur.note; ni.placeholder = 'например, Айгуль, старшая housekeeping';
+    ni.onchange = () => set(cur.perms, ni.value.trim());
+    nl.append(ns, ni); card.append(nl);
+    const grid = document.createElement('div'); grid.className = 'acc-grid';
+    SECTIONS.forEach(([id, label]) => {
+      const l = document.createElement('label'); l.className = 'chk acc-chk';
+      const cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = cur.perms.includes(id);
+      cb.onchange = () => {
+        let p = cur.perms.filter((x) => x !== id);
+        if (cb.checked) { p.push(id); if (id === 'tabel') p = p.filter((x) => x !== 'tabel_cal'); if (id === 'tabel_cal') p = p.filter((x) => x !== 'tabel'); }
+        set(p, cur.note);
+      };
+      const sp = document.createElement('span'); sp.textContent = label;
+      l.append(cb, sp); grid.append(l);
+    });
+    card.append(grid);
+    const act = document.createElement('div'); act.className = 'acc-act';
+    PRESETS.forEach(([t, p]) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn sm'; b.textContent = t; b.onclick = () => set([...p], cur.note); act.append(b); });
+    const del = document.createElement('button'); del.type = 'button'; del.className = 'link danger'; del.textContent = 'Закрыть доступ';
+    del.onclick = async () => {
+      if (!confirm('Закрыть доступ для «' + (u.note || whoLogin(u.email)) + '»? Войти на сайт он(а) больше не сможет. Вернуть доступ можно командой users.py.')) return;
+      try { await window.kxAccess.remove(u.email); accRows = accRows.filter((x) => x.email !== u.email); accDirty.delete(u.email); accRender(); accState(); } catch (e) { fail(e); }
+    };
+    act.append(del); card.append(act);
+    box.append(card);
+  });
+};
+const accLoad = async () => {
+  if (!window.kxAccess) return;
+  try { accRows = await window.kxAccess.list(); } catch (e) { fail(e); }
+  accDirty = new Map(); accRender(); accState();
+};
+window.kxAccessOpen = () => { if (window.kxRole === 'owner') accLoad(); };
+const accSave = document.getElementById('acc-save');
+if (accSave) accSave.onclick = async () => {
+  accSave.disabled = true;
+  const st = document.getElementById('acc-state'); if (st) st.textContent = 'Сохраняем…';
+  try {
+    for (const [email, v] of accDirty) {
+      const row = await window.kxAccess.save(email, {perms: v.perms, note: v.note || null});
+      accRows = accRows.map((x) => (x.email === email ? row : x));
+    }
+    accDirty = new Map(); accRender(); accState();
+    if (st) { st.textContent = 'Сохранено'; setTimeout(() => { if (!accDirty.size) st.textContent = ''; }, 3000); }
+  } catch (e) { fail(e); accState(); }
+};
+window.addEventListener('beforeunload', (e) => { if (accDirty.size) { e.preventDefault(); e.returnValue = ''; } });
 
 // Вкладка «Авансы и выдачи»
 dash.draw('avans-rows', (tb) => {
