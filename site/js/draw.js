@@ -24,6 +24,7 @@ const showTab = (id) => {
   document.querySelectorAll('.kx section.tab').forEach((s) => { s.hidden = s.id !== 'tab-' + id; });
   document.querySelectorAll('.kx .period-only').forEach((e) => { e.hidden = id === 'week' || id === 'rooms'; });
   document.querySelectorAll('.kx .week-only').forEach((e) => { e.hidden = id !== 'week'; });
+  document.querySelectorAll('.kx .head .print-btn').forEach((e) => { e.hidden = id === 'rooms'; });
   dash.setLink('tab-' + id);
   if (window.kxRerender) window.kxRerender();
 };
@@ -32,8 +33,18 @@ document.querySelectorAll('.kx .tabs [data-tab]').forEach((b) => b.addEventListe
 document.querySelectorAll('.kx [data-goto]').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.goto)));
 const fromHash = (location.hash || '').replace('#tab-', '');
 showTab(TABS.includes(fromHash) ? fromHash : 'overview');
-window.addEventListener('beforeprint', () => document.querySelectorAll('.kx section.tab').forEach((s) => { s.hidden = false; }));
-window.addEventListener('afterprint', () => showTab(current));
+// Печать: весь отчёт или одна вкладка (кнопка с data-print-tab)
+let printOnly = null;
+window.addEventListener('beforeprint', () => {
+  document.querySelectorAll('.kx section.tab').forEach((s) => { s.hidden = !!printOnly && s.id !== 'tab-' + printOnly; });
+  document.querySelectorAll('.kx').forEach((k) => k.classList.toggle('print-one', !!printOnly));
+});
+window.addEventListener('afterprint', () => {
+  printOnly = null;
+  document.querySelectorAll('.kx').forEach((k) => k.classList.remove('print-one'));
+  showTab(current);
+});
+document.querySelectorAll('.kx [data-print-tab]').forEach((b) => b.addEventListener('click', () => { printOnly = b.dataset.printTab; window.print(); }));
 
 // Настройки: порог инкассации и лимиты расходов (хранятся в этом браузере)
 window.kxGoSettings = () => {
@@ -590,6 +601,32 @@ live('rooms-stats', (el) => {
   roomsStatsInto(el, roomsSel());
 });
 live('rooms-err', (el) => roomErrList(el, roomsSel()));
+live('rooms-day-h', (el) => { const d = roomsSel(); el.textContent = d ? 'на ' + isoDM(d) + '.' + d.slice(0, 4) + ', ' + WD[new Date(d + 'T00:00:00Z').getUTCDay()] : ''; });
+
+// Скачать сводку в Excel: выбранный день, ошибки за все дни, итоги по дням
+const roomsXlsx = () => {
+  const day = roomsSel();
+  if (!day || !window.kxXlsx) return;
+  const dmy = (iso) => iso ? iso.slice(8, 10) + '.' + iso.slice(5, 7) + '.' + iso.slice(0, 4) : '';
+  const nOr = (v) => v == null || v === '' ? '' : +v;
+  const errs = roomErrs(day) || [];
+  const all = dash.data('roomerr').status === 'ok' ? dash.data('roomerr').data.slice() : [];
+  const s1 = [['Номер', 'Этаж', 'Статус', 'Гость', 'Заезд', 'Выезд', 'Гостей', 'Завтрак', 'Примечание', 'Заезжает', 'Заезд', 'Выезд', 'Гостей', 'Ошибки']]
+    .concat(roomsOf(day).map((r) => [r.room, nOr(r.floor), r.status, r.guest || '', dmy(r.check_in), dmy(r.check_out), nOr(r.pax), r.breakfast ? 'да' : '',
+      r.note || '', r.arr_guest || '', dmy(r.arr_in), dmy(r.arr_out), nOr(r.arr_pax), errs.filter((x) => x.rooms.includes(r.room)).map((x) => x.text).join(' ')]));
+  const s2 = [['День', 'Номера', 'Важность', 'Что не так']]
+    .concat(all.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0)).map((x) => [dmy(x.date), x.rooms.join(', ') || 'Лист', x.level === 'error' ? 'Ошибка' : 'Проверить', x.text]));
+  const s3 = [['День', 'Занято', 'Свободно', 'Ремонт', 'Загрузка', 'Гостей', 'Завтраков', 'Выездов', 'Заездов', 'Ошибок']]
+    .concat(roomsDays().slice().reverse().map((d) => { const t = roomsTotals(roomsOf(d)); return [dmy(d), t.busy, t.free, t.fix, {v: t.load, pct: true}, t.pax, t.bf, t.out, t.arr, (roomErrs(d) || []).length]; }));
+  window.kxDownload(window.kxXlsx([
+    {name: 'Номера ' + isoDM(day), rows: s1, widths: [8, 6, 10, 26, 11, 11, 8, 9, 22, 24, 11, 11, 8, 60]},
+    {name: 'Ошибки', rows: s2, widths: [11, 12, 11, 90]},
+    {name: 'По дням', rows: s3, widths: [11, 9, 9, 8, 10, 8, 10, 9, 9, 8]}
+  ]), 'Сводка K Hotel ' + dmy(day) + '.xlsx');
+};
+window.kxRoomsXlsx = roomsXlsx;
+const xb = document.getElementById('rooms-xlsx');
+if (xb) xb.addEventListener('click', roomsXlsx);
 live('rooms-err-n', (el) => {
   const list = roomErrs(roomsSel());
   el.textContent = list && list.length ? '(' + list.length + ')' : '';

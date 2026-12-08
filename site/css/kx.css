@@ -237,3 +237,15 @@ html,body{margin:0;padding:0}
 .kx .room .re{color:var(--red);font-size:12px;font-weight:600;line-height:1.35}
 .kx .room.has-chk .re{color:var(--orange)}
 .kx #rooms-today{margin-bottom:0}
+.kx .card-tools{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:flex-end;margin-left:auto}
+.kx .tools{margin-left:auto;justify-content:flex-end}
+.kx h2 .rday{color:var(--muted);font-weight:600}
+@media print{
+.kx,.kx.kx-dark,.kx:not(.kx-light){--bg:#fff!important;--panel:#fff!important;--ink:#151b34!important;--muted:#5a6280!important;--line:#d6dbe7!important;--soft:#f2f4fa!important;--blue:#3360f2!important;--violet:#7b5cf5!important;--green:#17a463!important;--orange:#e07b10!important;--red:#d93b40!important;--grey:#8a93ab!important;color:#151b34;background:#fff}
+.kx .card-tools,.kx .print-btn{display:none!important}
+.kx.print-one .head{display:none!important}
+.kx .card{box-shadow:none;break-inside:auto}
+.kx .room{break-inside:avoid;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.kx .rgrid{grid-template-columns:repeat(4,minmax(0,1fr))}
+.kx .rstats .stat{break-inside:avoid}
+}
