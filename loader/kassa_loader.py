@@ -38,6 +38,8 @@ TITLE_RE = re.compile(r"^\s*(\d{2})\.(\d{2})\.(\d{4})\s+(\S+)\s*$")
 # Как листы называют на самом деле: «01.12.2026 А», « 01.10.26 B», «01/03/26 A»
 SRC_TITLE_RE = re.compile(r"^\s*(\d{1,2})[./](\d{1,2})[./](\d{4}|\d{2})\s*(\S+)\s*$")
 LAT = {"A": "А", "B": "В", "a": "а", "e": "е", "o": "о", "c": "с", "p": "р", "x": "х"}
+# Пометки безнала в примечании к строке
+CASHLESS_RE = re.compile(r"\bqr\b|кюар|кьюар|куар|optima|оптима|карт|card|терминал|mbank|мбанк")
 NOT_COST = ("Размен валюты", "Сдача гостю", "Инкассация")
 
 
@@ -322,7 +324,7 @@ def parse(api):
         usd_rate = num(g(3, 2)) or 87.5
         eur_rate = num(g(3, 4))
         stop = end_row(s["cells"])
-        mine = []
+        mine, row_notes = [], []
         for r in range(7, stop):
             item = room(g(r, 1))
             note = text(g(r, 12)).strip()
@@ -336,6 +338,14 @@ def parse(api):
 
             cash_in = dict(kind="Приход", method="Наличные", channel="Касса", category=income_type(t))
             cash_out = dict(kind="Расход", method="Наличные", channel="Касса")
+            # Одна оплата, записанная дважды: и наличными, и картой/QR
+            label = "строка %d%s" % (r, " (%s)" % item if item else "")
+            if kgs and card and abs(kgs - card) < 0.5:
+                row_notes.append("%s: %s сом записано и наличными, и картой/QR, похоже, одна оплата записана дважды"
+                                 % (label.capitalize(), fmt(kgs)))
+            elif kgs and not card and CASHLESS_RE.search(note.lower()):
+                row_notes.append("%s: %s сом в колонке наличных, а в примечании «%s», проверьте колонку"
+                                 % (label.capitalize(), fmt(kgs), note))
             if kgs:
                 add("kgs", currency="KGS", amount=kgs, amount_kgs=kgs, **cash_in)
             for part, cur, v, k in (("usd", "USD", usd, usd_rate), ("eur", "EUR", eur, eur_rate), ("rub", "RUB", rub, 1)):
@@ -372,7 +382,7 @@ def parse(api):
             start_kgs=start_kgs, cash_in=cash_in_v, cash_out=cash_out_v, calc_kgs=start_kgs + cash_in_v - cash_out_v,
             rec_kgs=rec(2), card=ssum(lambda x: x["method"] == "Карта/QR"), rec_card=rec(6),
             start_usd=start_usd, usd_in=usd_in, usd_out=usd_out, calc_usd=start_usd + usd_in - usd_out, rec_usd=rec(4),
-            handed_by=person(g(stop + 2, 2)), taken_by=person(g(stop + 3, 2))))
+            handed_by=person(g(stop + 2, 2)), taken_by=person(g(stop + 3, 2)), row_notes=row_notes))
 
     for i, s in enumerate(shifts):
         notes = []
@@ -393,6 +403,7 @@ def parse(api):
                 notes.append("Следующая смена приняла %s KGS вместо %s" % (fmt(n["start_kgs"]), fmt(close)))
         if not s["taken_by"]:
             notes.append("Смена не принята (нет «Принял»)")
+        notes.extend(s.pop("row_notes"))
         s["diff_kgs"] = None if s["rec_kgs"] is None else r2(s["rec_kgs"] - s["calc_kgs"])
         s["status"] = "Есть замечания" if notes else "Сходится"
         s["notes"] = "; ".join(notes)
