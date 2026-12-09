@@ -340,6 +340,14 @@
 </section>
 
 <section class="tab" id="tab-tabel" role="tabpanel" hidden>
+<div class="seg subnav noprint" id="tabel-sub" role="group" aria-label="Раздел персонала">
+<button type="button" data-sub="cal" aria-pressed="true"><span class="sni" style="--c:var(--blue)"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="2.5"/><path d="M3 9h18M8 2.5v4M16 2.5v4"/><path d="M7.5 13h2M11 13h2M14.5 13h2M7.5 16.5h2M11 16.5h2"/></svg></span>Календарь смен</button>
+<button type="button" data-sub="pay" aria-pressed="false"><span class="sni" style="--c:var(--green)"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 12h.01M18 12h.01"/></svg></span>Учёт и зарплата</button>
+<button type="button" data-sub="staff" aria-pressed="false"><span class="sni" style="--c:var(--violet)"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4h6a1 1 0 0 1 1 1v1H8V5a1 1 0 0 1 1-1z"/><rect x="4" y="6" width="16" height="15" rx="2"/><path d="M8 11h8M8 15h5"/></svg></span>Штатное расписание</button>
+<button type="button" data-sub="payroll" aria-pressed="false"><span class="sni" style="--c:var(--orange)"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/><path d="M8 13h8M8 17h5"/></svg></span>Ведомости ЗП</button>
+<button type="button" data-sub="months" aria-pressed="false"><span class="sni" style="--c:var(--sky)"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></span>По месяцам</button>
+</div>
+
 <div class="card" id="tabel-card">
 <div class="card-h"><div><h2>Табель <span class="rday" data-draw="tabel-title" data-source="tabsum"></span></h2><p class="sub">Табель ведётся здесь, на сайте (до 09.12.2026 вёлся в Google-таблице «ТАБЕЛЬ»). Смены = часы ÷ норму выхода (обычно 12 ч). «Отработано» — по сегодняшний день, «по графику» — весь месяц.</p></div>
 <div class="card-tools">
@@ -350,13 +358,6 @@
 <div class="kpis rkpis" data-draw="tabel-kpis" data-source="tabsum"></div>
 </div>
 
-<div class="seg subnav noprint" id="tabel-sub" role="group" aria-label="Раздел персонала">
-<button type="button" data-sub="cal" aria-pressed="true">Календарь смен</button>
-<button type="button" data-sub="pay" aria-pressed="false">Учёт и зарплата</button>
-<button type="button" data-sub="staff" aria-pressed="false">Штатное расписание</button>
-<button type="button" data-sub="payroll" aria-pressed="false">Ведомости ЗП</button>
-<button type="button" data-sub="months" aria-pressed="false">По месяцам</button>
-</div>
 
 <div class="card" id="tabel-cal" data-sub="cal">
 <div class="card-h"><div><h2>Календарь смен</h2><p class="sub">Нажмите на клетку, чтобы поставить смену, выходной или стажировку.<span class="mgr-only"> Нажмите на имя, чтобы изменить данные или убрать сотрудника из месяца.</span> В клетке — часы смены; серым — выходной, фиолетовым — стажировка, красным «ув» — уволен(а), оранжевым — пометка.</p></div>
@@ -426,9 +427,9 @@
 
 <section class="tab" id="tab-week" role="tabpanel" hidden>
 <div class="seg subnav anav noprint" role="group" aria-label="Раздел аналитики">
-<button type="button" data-an="week">Неделя</button>
-<button type="button" data-an="forecast">Прогноз и дни недели</button>
-<button type="button" data-an="cashiers">Кассиры</button>
+<button type="button" data-an="week"><span class="sni" style="--c:var(--blue)"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2.5"/><path d="M3 10h18M8 3v4M16 3v4M7 14h10"/></svg></span>Неделя</button>
+<button type="button" data-an="forecast"><span class="sni" style="--c:var(--green)"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17l6-6 4 4 8-8"/><path d="M14 7h7v7"/></svg></span>Прогноз и дни недели</button>
+<button type="button" data-an="cashiers"><span class="sni" style="--c:var(--violet)"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14.2a6.5 6.5 0 0 1 3.5 5.8"/></svg></span>Кассиры</button>
 </div>
 
 <div class="weeknav">
@@ -528,9 +529,9 @@
 
 <section class="tab" id="tab-analytics" role="tabpanel" hidden>
 <div class="seg subnav anav noprint" role="group" aria-label="Раздел аналитики">
-<button type="button" data-an="week">Неделя</button>
-<button type="button" data-an="forecast">Прогноз и дни недели</button>
-<button type="button" data-an="cashiers">Кассиры</button>
+<button type="button" data-an="week"><span class="sni" style="--c:var(--blue)"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2.5"/><path d="M3 10h18M8 3v4M16 3v4M7 14h10"/></svg></span>Неделя</button>
+<button type="button" data-an="forecast"><span class="sni" style="--c:var(--green)"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17l6-6 4 4 8-8"/><path d="M14 7h7v7"/></svg></span>Прогноз и дни недели</button>
+<button type="button" data-an="cashiers"><span class="sni" style="--c:var(--violet)"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14.2a6.5 6.5 0 0 1 3.5 5.8"/></svg></span>Кассиры</button>
 </div>
 
 <div class="card" id="forecast" data-an="forecast">
