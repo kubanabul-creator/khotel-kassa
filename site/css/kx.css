@@ -494,3 +494,5 @@ html,body{margin:0;padding:0}
 .kx table.cards-m tbody tr.bad{background:color-mix(in srgb,var(--orange) 7%,transparent);border-radius:12px;padding:12px 10px}
 }
 @media(max-width:640px){.kx table.cards-m tbody td{overflow-wrap:anywhere}}
+.kx td.warnc{color:var(--orange);font-weight:700}
+@media(max-width:640px){.kx .subnav{grid-template-columns:1fr 1fr}}

@@ -354,6 +354,7 @@
 <button type="button" data-sub="cal" aria-pressed="true">Календарь смен</button>
 <button type="button" data-sub="pay" aria-pressed="false">Учёт и зарплата</button>
 <button type="button" data-sub="staff" aria-pressed="false">Штатное расписание</button>
+<button type="button" data-sub="payroll" aria-pressed="false">Ведомости ЗП</button>
 <button type="button" data-sub="months" aria-pressed="false">По месяцам</button>
 </div>
 
@@ -393,6 +394,21 @@
 <table class="staff" data-source="staff" data-row-key="id">
 <thead><tr><th data-field="full_name">Ф.И.О.</th><th data-field="position">Должность</th><th class="num" data-field="rate_count">Ставок</th><th class="num" data-field="shift_rate">Ставка за смену</th><th class="num" data-field="salary">Оклад</th><th class="num" data-field="total" title="Оклад × ставок; если оклада нет — ставка за смену × смены по графику в выбранном месяце табеля">Итого за месяц</th><th data-field="schedule">График</th><th class="num" data-field="norm_hours">Норма, ч</th><th data-field="hired">Дата приёма</th><th data-field="phone">Телефон</th><th data-field="note">Примечание</th><th class="noprint"></th></tr></thead>
 <tbody data-draw="staff-rows" data-source="staff"></tbody>
+</table>
+</div>
+</div>
+
+<div class="card" id="payroll-card" data-sub="payroll">
+<div class="card-h"><div><h2>Ведомость ЗП <span class="rday" data-draw="pr-title" data-source="payroll"></span></h2><p class="sub">Из Google-таблицы «ЗП ОсОО "Кай" K hotel», обновляется каждый час. Рядом — смены по табелю и авансы из кассы; оранжевым — где не сходится (подробно — во вкладке «Нестыковки»).</p></div>
+<div class="card-tools noprint">
+<label class="pick" for="pr-pick"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2.5"/><path d="M3 10h18M8 3v4M16 3v4"/></svg><span class="vh">Месяц ведомости</span><select id="pr-pick" class="dash-select"></select></label>
+<button type="button" class="btn" id="pr-xlsx"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/><path d="M9 13l4 5M13 13l-4 5"/></svg>Excel</button>
+</div></div>
+<div class="kpis rkpis" data-draw="pr-kpis" data-source="payroll"></div>
+<div class="scroll">
+<table class="cards-m pr">
+<thead><tr><th>Сотрудник</th><th>Должность</th><th class="num">Оклад / за выход</th><th class="num">Смен</th><th class="num">Смен по табелю</th><th class="num">Начислено</th><th class="num">Аванс</th><th class="num">Доп. аванс</th><th class="num">Аванс из кассы</th><th class="num">К выплате</th><th>Примечание</th></tr></thead>
+<tbody data-draw="pr-rows" data-source="payroll"></tbody>
 </table>
 </div>
 </div>

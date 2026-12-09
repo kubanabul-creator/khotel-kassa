@@ -139,6 +139,7 @@
       const jobs = [];
       if (C.tabelCal) jobs.push(fetchAll('timesheet', ['month', 'row_no']).then((r) => dash.setBase('tabel', r), () => dash.setBaseStatus('tabel', 'error')));
       if (C.tabel) jobs.push(fetchAll('staff', ['sort', 'full_name']).then((r) => dash.setBase('staff', r), () => dash.setBaseStatus('staff', 'error')));
+      if (C.tabel) jobs.push(fetchAll('payroll', ['month', 'row_no']).then((r) => dash.setBase('payroll', r), () => dash.setBaseStatus('payroll', 'error'))); else dash.setBase('payroll', []);
       if (C.rooms) jobs.push(fetchAll('rooms_daily', ['date', 'room']).then((r) => dash.setBase('rooms', r), () => dash.setBaseStatus('rooms', 'error')));
       await Promise.all(jobs);
       dash.refresh();
@@ -151,6 +152,10 @@
     loadStatuses();
     dash.setBaseStatus('tabel', 'loading');
     dash.setBaseStatus('staff', 'loading');
+    dash.setBaseStatus('payroll', 'loading');
+    fetchAll('payroll', ['month', 'row_no'])
+      .then((rows) => { dash.setBase('payroll', rows); dash.refresh(); })
+      .catch((e) => { console.error(e); dash.setBase('payroll', []); dash.refresh(); });
     fetchAll('staff', ['sort', 'full_name'])
       .then((rows) => { dash.setBase('staff', rows); dash.refresh(); })
       .catch((e) => { console.error(e); dash.setBaseStatus('staff', 'error'); dash.refresh(); });

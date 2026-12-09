@@ -485,6 +485,8 @@ def main():
     ap.add_argument("--from-json", help="разобрать сохранённый ответ Google API вместо запроса (для проверки)")
     ap.add_argument("--tabel-import", action="store_true",
                     help="ПЕРЕЗАПИСАТЬ табель на сайте данными из Google-таблицы «ТАБЕЛЬ» (правки на сайте пропадут)")
+    ap.add_argument("--staff-import", action="store_true",
+                    help="ЗАМЕНИТЬ штатное расписание на сайте данными из Google-таблицы «ЗП» (правки на сайте пропадут)")
     ap.add_argument("--dump", help="сохранить ответы Google API в этот файл (для проверки, НЕ в папку репозитория)")
     args = ap.parse_args()
     load_env()
@@ -544,6 +546,32 @@ def main():
         # Табель с 09.12.2026 ведётся на сайте; из Google-таблицы — только разовый перенос флагом --tabel-import
         if args.tabel_import:
             load_tabel(db, sa, now)
+        load_hr(db, sa, now, args.staff_import)
+
+
+def load_hr(db, sa, now, staff_import=False):
+    """Зарплатные ведомости (каждый час) и, по флагу, разовый перенос штатного расписания."""
+    import hr
+    sid = os.environ.get("HR_SHEET_ID", "").strip() or hr.DEFAULT_HR_ID
+    try:
+        books = hr.fetch(google_session(sa, False), sid)
+        staff, when = hr.parse_staff(books)
+        rows = hr.parse_payroll(books, when)
+        for x in rows:
+            x["loaded_at"] = now
+        db.upsert("payroll", rows, "id")
+        keep = {x["id"] for x in rows}
+        stale = [x for x in db.ids("payroll", "id") if x not in keep]
+        db.delete_in("payroll", "id", stale)
+        print("Ведомости ЗП: месяцев %d, строк %d, удалено устаревших %d." % (len({x["month"] for x in rows}), len(rows), len(stale)))
+        if staff_import:
+            old = db.ids("staff", "id")
+            db.delete_in("staff", "id", old)
+            for x in staff:
+                db.insert_one("staff", x)
+            print("Штатное расписание перенесено: %d строк (на %s), старых удалено %d." % (len(staff), when, len(old)))
+    except Exception as e:  # noqa: BLE001
+        print("Ведомости ЗП загрузить не удалось: %s" % e, file=sys.stderr)
 
 
 def load_tabel(db, sa, now):

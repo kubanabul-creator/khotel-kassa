@@ -348,3 +348,15 @@ $$;
 grant insert (email, note, role, perms) on public.allowed_emails to authenticated;
 create policy "owner insert" on public.allowed_emails for insert to authenticated with check ((select private.is_owner()) and role <> 'owner');
 -- public.log_event2(p_action, p_label): отметка в журнале от имени вошедшего (используется функцией staff-access).
+
+-- ===== Зарплатные ведомости (09.12.2026) =====
+create table if not exists public.payroll (
+  id text primary key, month text not null, sheet text, row_no smallint,
+  name text not null, position text, rate text, rate_num numeric,
+  advance numeric, extra_advance numeric, shifts numeric, accrued numeric, to_pay numeric, note text,
+  loaded_at timestamptz not null default now());
+create index if not exists payroll_month on public.payroll (month);
+alter table public.payroll enable row level security;
+revoke all on public.payroll from anon, authenticated;
+grant select on public.payroll to authenticated;
+create policy "perm read" on public.payroll for select to authenticated using ((select private.has_perm(array['tabel'])));

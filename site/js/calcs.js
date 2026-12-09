@@ -664,4 +664,50 @@ dash.calc('tabanom', {
     return out;
   }
 });
+
+// Одно ли это лицо: «Kylychbek uulu Taalai» ~ «Кылычбек уулу Таалайбек», «Kenenbaeva Zhanara» ~ «Кененбаева Жанара»
+window.kxSameName = (a, b) => {
+  const t = (x) => String(x || '').trim().split(/\s+/).map(window.kxNameKey).filter((w) => w.length >= 2 && !/^(uulu|kyzy)$/.test(w));
+  const A = t(a), B = t(b);
+  if (!A.length || !B.length) return false;
+  const eq = (x, y) => x === y || (x.length >= 3 && y.length >= 3 && (x.startsWith(y) || y.startsWith(x)));
+  const hits = A.filter((x) => B.some((y) => eq(x, y))).length;
+  return hits >= Math.min(2, A.length, B.length);
+};
+window.kxPosKey = (p) => {
+  const t = String(p || '').toLowerCase();
+  if (/recep|ресеп/.test(t)) return 'reception';
+  if (/bell|белл/.test(t)) return 'bellboy';
+  if (/горнич|maid/.test(t)) return 'maid';
+  if (/хк|hk|house|хаус/.test(t)) return 'hk';
+  return t.replace(/[^a-zа-яё]/g, '');
+};
+dash.calc('payanom', {
+  title: 'Ведомости ЗП: нестыковки',
+  description: 'Ведомость против табеля и кассы: смены не совпадают с табелем, начислено не равно ставке × смены, к выплате не равно начислено минус авансы, из кассы выдано авансов больше, чем в ведомости.',
+  inputs: ['payroll', 'tabsum', 'tablink'],
+  fn: (pay, tab, link) => {
+    const out = [], f0 = (v) => Math.round(+v).toLocaleString('ru-RU').replace(/,/g, ' ');
+    const lk = new Map(link.map((x) => [x.id, x]));
+    const last = (m) => m + '-' + String(new Date(Date.UTC(+m.slice(0, 4), +m.slice(5), 0)).getUTCDate()).padStart(2, '0');
+    const add = (r, type, text, amount) => out.push({k: 'P|' + r.id + '|' + type, group: 'Табель', level: 'check', date: last(r.month), day: r.month.slice(5) + '.' + r.month.slice(0, 4),
+      key: 'месяц', who: r.name, type, text: r.name + ': ' + text, amount: amount == null ? null : amount});
+    pay.forEach((r) => {
+      if (r.name === 'вакансия' || r.position === 'бонус с оборота') return;
+      const t = tab.filter((x) => x.month === r.month && window.kxSameName(x.name, r.name));
+      const tt = t.find((x) => window.kxPosKey(x.position) === window.kxPosKey(r.position)) || t[0];
+      if (tt && r.shifts != null && Math.abs(+r.shifts - tt.shifts) > 0.5)
+        add(r, 'Ведомость и табель', 'в ведомости ' + (+r.shifts) + ' смен, а по табелю ' + tt.shifts + '.');
+      if (r.rate_num != null && +r.rate_num < 10000 && r.shifts != null && r.accrued != null && Math.abs(+r.rate_num * +r.shifts - +r.accrued) > 1)
+        add(r, 'Начислено не сходится', 'начислено ' + f0(r.accrued) + ', а ставка ' + f0(r.rate_num) + ' × ' + (+r.shifts) + ' смен = ' + f0(+r.rate_num * +r.shifts) + '.', Math.abs(+r.rate_num * +r.shifts - +r.accrued));
+      const adv = (+r.advance || 0) + (+r.extra_advance || 0);
+      if (r.accrued != null && r.to_pay != null && Math.abs(+r.accrued - adv - +r.to_pay) > 1)
+        add(r, 'К выплате не сходится', 'начислено ' + f0(r.accrued) + ' − авансы ' + f0(adv) + ' = ' + f0(+r.accrued - adv) + ', а к выплате записано ' + f0(r.to_pay) + '.', Math.abs(+r.accrued - adv - +r.to_pay));
+      const l = tt ? lk.get(tt.id) : null;
+      if (l && l.cash_adv > adv + 0.5)
+        add(r, 'Аванс не в ведомости', 'из кассы выдано авансов ' + f0(l.cash_adv) + ' сом, а в ведомости ' + f0(adv) + '.', l.cash_adv - adv);
+    });
+    return out;
+  }
+});
 }
