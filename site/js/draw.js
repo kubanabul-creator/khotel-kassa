@@ -1349,7 +1349,7 @@ live('tabel-edited', (el) => {
 
 // Штатное расписание
 const STF = [['position', 'Должность', 'text'], ['full_name', 'Ф.И.О.', 'text'], ['rate_count', 'Ставок', 'number'], ['shift_rate', 'Ставка за смену, сом', 'number'],
-  ['salary', 'Оклад, сом', 'number'], ['schedule', 'График (например 2/2)', 'text'], ['norm_hours', 'Норма выхода, ч', 'number'], ['hired', 'Дата приёма', 'date'],
+  ['salary', 'Оклад, сом', 'number'], ['salary_usd', 'Оклад, $', 'number'], ['bonus_pct', '% с оборота', 'number'], ['schedule', 'График (например 2/2)', 'text'], ['norm_hours', 'Норма выхода, ч', 'number'], ['hired', 'Дата приёма', 'date'],
   ['phone', 'Телефон', 'tel'], ['note', 'Примечание', 'text']];
 const staffNames = document.createElement('datalist'); staffNames.id = 'kx-staff-names'; if (kxRoot) kxRoot.append(staffNames);
 live('staff-rows', (tb) => {
@@ -1365,7 +1365,7 @@ live('staff-rows', (tb) => {
     [STF[1], STF[0], ...STF.slice(2)].forEach(([f, label, type]) => {
       const v = r[f];
       const c = document.createElement('td'); c.className = 'ed' + (type === 'number' ? ' num' : '');
-      c.textContent = v == null || v === '' ? '' : type === 'number' ? (f === 'rate_count' || f === 'norm_hours' ? String(+v) : fmt(v)) : type === 'date' ? v.slice(8, 10) + '.' + v.slice(5, 7) + '.' + v.slice(0, 4) : v;
+      c.textContent = v == null || v === '' ? '' : type === 'number' ? (f === 'rate_count' || f === 'norm_hours' ? String(+v) : f === 'bonus_pct' ? String(+v).replace('.', ',') + '%' : f === 'salary_usd' ? fmt(v) + ' $' : fmt(v)) : type === 'date' ? v.slice(8, 10) + '.' + v.slice(5, 7) + '.' + v.slice(0, 4) : v;
       if (!c.textContent) { c.classList.add('empty'); c.textContent = '—'; }
       c.tabIndex = 0;
       c.title = r.updated_by ? 'Изменил(а): ' + whoLogin(r.updated_by) + ', ' + stamp2(r.updated_at) : '';
@@ -1377,7 +1377,7 @@ live('staff-rows', (tb) => {
       c.onclick = edit; c.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); edit(); } };
       tr.append(c);
       if (tot[f] != null && v != null) tot[f] += +v;
-      if (f === 'salary') {
+      if (f === 'bonus_pct') {
         const t = td(tr, monthTotal.v, 'num'); t.classList.add('strong'); t.title = monthTotal.how;
         tot.total += monthTotal.v || 0;
       }
@@ -1392,13 +1392,30 @@ live('staff-rows', (tb) => {
   });
   const tr = document.createElement('tr'); tr.className = 'total';
   td(tr, 'Итого: ' + rows.length + ' чел.', 'lbl'); td(tr, '');
-  td(tr, Math.round(tot.rate_count * 100) / 100, 'num'); td(tr, ''); td(tr, tot.salary, 'num');
+  td(tr, Math.round(tot.rate_count * 100) / 100, 'num'); td(tr, ''); td(tr, tot.salary, 'num'); td(tr, ''); td(tr, '');
   const tt = td(tr, tot.total, 'num'); tt.title = 'Сумма колонки «Итого за месяц»';
   for (let k = 0; k < 5; k++) td(tr, '');
   tb.append(tr);
 });
 // «Итого за месяц» в штатном: оклад × ставок, иначе ставка за смену × смены по графику в выбранном месяце табеля
+// Курс доллара и оборот месяца: курс — из листов кассы, оборот — из ведомости ЗП (строка «3,5%…»), иначе поступления по кассе
+const usdRate = (m) => { const d = dash.data('shifts'); const rows = d.status === 'ok' ? d.data.filter((x) => x.date.slice(0, 7) <= m && +x.usd_rate > 0) : []; return rows.length ? +rows[rows.length - 1].usd_rate : 87.5; };
+const turnoverOf = (m) => {
+  const p = baseRows('payroll').find((x) => x.month === m && x.turnover);
+  if (p) return {v: +p.turnover, src: 'оборот из ведомости'};
+  const d = dash.data('daily'); const v = d.status === 'ok' ? d.data.filter((x) => x.month === m).reduce((a, x) => a + x.income, 0) : 0;
+  return {v, src: 'оценка по кассе (поступления через ресепшен)'};
+};
+window.kxTurnoverOf = turnoverOf;
 function staffMonth(r) {
+  const m = tabSel() || window.kxToday().slice(0, 7);
+  if ((r.salary_usd != null && r.salary_usd !== '') || (r.bonus_pct != null && r.bonus_pct !== '')) {
+    const rate = usdRate(m), t = turnoverOf(m), parts = [], how = [];
+    if (r.salary != null && r.salary !== '') { parts.push(+r.salary); how.push('оклад ' + fmt(r.salary)); }
+    if (r.salary_usd != null && r.salary_usd !== '') { parts.push(+r.salary_usd * rate); how.push(fmt(r.salary_usd) + ' $ × ' + rate + ' = ' + fmt(+r.salary_usd * rate)); }
+    if (r.bonus_pct != null && r.bonus_pct !== '') { parts.push(t.v * +r.bonus_pct / 100); how.push(r.bonus_pct + '% × ' + fmt(t.v) + ' = ' + fmt(t.v * +r.bonus_pct / 100) + ' (' + t.src + ')'); }
+    return {v: parts.reduce((a, x) => a + x, 0), how: monLabel(m) + ': ' + how.join(' + ')};
+  }
   if (r.salary != null && r.salary !== '') { const k = r.rate_count == null ? 1 : +r.rate_count; return {v: +r.salary * k, how: 'Оклад ' + fmt(r.salary) + ' × ставок ' + k}; }
   if (r.shift_rate != null && r.shift_rate !== '') {
     const m = tabSel();

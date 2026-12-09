@@ -76,8 +76,17 @@ def parse_staff(books):
                     hired = "%s-%02d-%02d" % (m.group(3), int(m.group(2)), int(m.group(1)))
                 else:
                     note.append(extra.strip())
-            if v is None and pay.strip():
+            usd = None
+            if v is None and "$" in pay:
+                usd = _num(pay.replace("$", ""))
+            elif v is None and pay.strip():
                 note.insert(0, "оклад " + pay.strip())
+            pct = None
+            for i2, n in enumerate(list(note)):
+                m = re.search(r"(\d+(?:[.,]\d+)?)\s*%", n)
+                if m and "оборот" in n:
+                    pct = float(m.group(1).replace(",", "."))
+                    note.remove(n)
             if vacancy:
                 note.insert(0, "вакансия")
             rows.append({
@@ -85,7 +94,7 @@ def parse_staff(books):
                 "shift_rate": v if v is not None and v < 10000 else None,
                 "salary": v if v is not None and v >= 10000 else None,
                 "norm_hours": 12 if v is not None and v < 10000 else None,
-                "hired": hired, "note": "; ".join(note) or None,
+                "hired": hired, "note": "; ".join(note) or None, "salary_usd": usd, "bonus_pct": pct,
             })
         return rows, when
     return [], None
@@ -112,8 +121,10 @@ def parse_payroll(books, year_hint=None):
                 continue
             if not re.search(r"[A-Za-zА-Яа-яЁё]", name):
                 name = "вакансия"
+            turnover = None
             if "%" in name and not pos:  # «3,5% ген. директора» — бонус с оборота, не строка сотрудника
                 pos = "бонус с оборота"
+                turnover = next((_num(c) for c in r[9:13] if _num(c)), None)
             if (r[0] or "").strip().startswith("3,5%") or "директора" in (r[0] or ""):
                 continue
             out.append({
@@ -121,6 +132,6 @@ def parse_payroll(books, year_hint=None):
                 "name": name, "position": pos, "rate": _txt(r[3]), "rate_num": _num(r[3]),
                 "advance": _num(r[4]), "extra_advance": _num(r[5]), "shifts": _num(r[6]),
                 "accrued": _num(r[7]), "to_pay": _num(r[8]),
-                "note": "; ".join(x for x in (_txt(c) for c in r[9:13]) if x) or None,
+                "note": "; ".join(x for x in (_txt(c) for c in r[9:13]) if x) or None, "turnover": turnover,
             })
     return out

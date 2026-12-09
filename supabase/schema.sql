@@ -360,3 +360,7 @@ alter table public.payroll enable row level security;
 revoke all on public.payroll from anon, authenticated;
 grant select on public.payroll to authenticated;
 create policy "perm read" on public.payroll for select to authenticated using ((select private.has_perm(array['tabel'])));
+
+alter table public.staff add column if not exists salary_usd numeric;   -- оклад в долларах
+alter table public.staff add column if not exists bonus_pct numeric;    -- % с оборота месяца
+alter table public.payroll add column if not exists turnover numeric;   -- оборот месяца (строка бонуса ген. директора)
