@@ -1372,7 +1372,9 @@ if (addMonthBtn) addMonthBtn.onclick = async () => {
   if (!window.kxDb) return;
   const ms = tabMonths(); const last = ms[ms.length - 1]; if (!last) return;
   const d = new Date(Date.UTC(+last.slice(0, 4), +last.slice(5), 1)); const nm = d.toISOString().slice(0, 7);
-  const from = baseRows('tabel').filter((x) => x.month === last).sort((a, b) => a.row_no - b.row_no);
+  // Уволенные (последний день месяца — «уволен(а)») в новый месяц не переносятся
+  const firedAtEnd = (x) => { const d = x.days || {}; const lastDay = Math.max(0, ...Object.keys(d).filter((k) => String(d[k]).trim()).map(Number)); return lastDay > 0 && /^увол/i.test(String(d[String(lastDay)]).trim()); };
+  const from = baseRows('tabel').filter((x) => x.month === last && !firedAtEnd(x)).sort((a, b) => a.row_no - b.row_no);
   if (!confirm('Создать табель за ' + monLabel(nm) + '? В него перейдут ' + from.length + ' сотрудников из ' + monLabel(last) + ', дни будут пустые.')) return;
   addMonthBtn.disabled = true;
   try {
