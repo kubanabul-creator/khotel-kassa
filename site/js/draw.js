@@ -2191,3 +2191,121 @@ dash.draw('cashier-rows', (tb) => {
   });
 });
 }
+
+// Выбор дня и месяца в стиле iPhone поверх обычных списков (список остаётся источником значения)
+{
+  const root = document.getElementById('app') || document.querySelector('.kx');
+  const MN = ['Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь', 'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь'];
+  const MS = ['янв', 'фев', 'мар', 'апр', 'май', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек'];
+  const WDH = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
+  const isDay = (v) => /^\d{4}-\d{2}-\d{2}$/.test(v), isMon = (v) => /^\d{4}-\d{2}$/.test(v);
+  const today = () => (window.kxToday ? window.kxToday() : new Date().toISOString().slice(0, 10));
+  const sheet = document.createElement('div'); sheet.className = 'ios-pick'; sheet.hidden = true; sheet.setAttribute('role', 'dialog');
+  const back = document.createElement('div'); back.className = 'ios-back'; back.hidden = true;
+  if (root) root.append(back, sheet);
+  let cur = null;
+  const close = () => { sheet.hidden = true; back.hidden = true; if (cur) cur.btn.setAttribute('aria-expanded', 'false'); cur = null; };
+  back.addEventListener('click', close);
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && cur) close(); });
+  window.addEventListener('resize', () => { if (cur) place(); });
+  const el = (tag, cls, text) => { const x = document.createElement(tag); if (cls) x.className = cls; if (text != null) x.textContent = text; return x; };
+  const choose = (v) => { const s = cur.sel; s.value = v; s.dispatchEvent(new Event('change', {bubbles: true})); close(); };
+  const place = () => {
+    if (!cur) return;
+    if (window.matchMedia('(max-width: 640px)').matches) { sheet.style.left = ''; sheet.style.top = ''; return; }
+    const r = cur.btn.getBoundingClientRect(), w = sheet.offsetWidth, h = sheet.offsetHeight;
+    let x = Math.min(r.left, window.innerWidth - w - 12), y = r.bottom + 8;
+    if (y + h > window.innerHeight - 8) y = Math.max(8, r.top - h - 8);
+    sheet.style.left = Math.max(12, x) + 'px'; sheet.style.top = y + 'px';
+  };
+  const head = (title, onPrev, onNext, canPrev, canNext) => {
+    const h = el('div', 'ip-h');
+    const t = el('div', 'ip-t', title);
+    const nav = el('div', 'ip-nav');
+    const pb = el('button', 'ip-arr', '‹'); pb.type = 'button'; pb.disabled = !canPrev; pb.setAttribute('aria-label', 'Назад'); pb.onclick = onPrev;
+    const nb = el('button', 'ip-arr', '›'); nb.type = 'button'; nb.disabled = !canNext; nb.setAttribute('aria-label', 'Вперёд'); nb.onclick = onNext;
+    nav.append(pb, nb); h.append(t, nav); return h;
+  };
+  const render = () => {
+    const {sel, mode} = cur;
+    const opts = [...sel.options].map((o) => ({v: o.value, t: o.textContent}));
+    const val = sel.value;
+    sheet.replaceChildren(el('div', 'ip-grab'));
+    if (mode === 'month') {
+      const months = opts.filter((o) => isMon(o.v)).map((o) => o.v);
+      const years = [...new Set(months.map((m) => m.slice(0, 4)))].sort();
+      if (!cur.year) cur.year = (isMon(val) ? val : months[0] || today()).slice(0, 4);
+      const yi = years.indexOf(cur.year);
+      sheet.append(head(cur.year, () => { cur.year = years[yi - 1]; render(); }, () => { cur.year = years[yi + 1]; render(); }, yi > 0, yi >= 0 && yi < years.length - 1));
+      const g = el('div', 'ip-months');
+      for (let i = 1; i <= 12; i++) {
+        const m = cur.year + '-' + String(i).padStart(2, '0');
+        const b = el('button', 'ip-m', MS[i - 1]); b.type = 'button';
+        if (!months.includes(m)) b.disabled = true;
+        if (m === val) b.classList.add('sel');
+        if (m === today().slice(0, 7)) b.classList.add('now');
+        b.onclick = () => choose(m);
+        g.append(b);
+      }
+      sheet.append(g);
+    } else {
+      const days = opts.filter((o) => isDay(o.v)).map((o) => o.v);
+      const monthsOpt = new Set(opts.filter((o) => isMon(o.v)).map((o) => o.v));
+      const specials = opts.filter((o) => !isDay(o.v) && !isMon(o.v));
+      const allMonths = [...new Set(days.map((d) => d.slice(0, 7)))].sort();
+      if (!cur.month) cur.month = isDay(val) ? val.slice(0, 7) : isMon(val) ? val : allMonths[allMonths.length - 1] || today().slice(0, 7);
+      if (specials.length) {
+        const ch = el('div', 'ip-chips');
+        specials.forEach((o) => { const b = el('button', 'ip-chip' + (o.v === val ? ' sel' : ''), o.t); b.type = 'button'; b.onclick = () => choose(o.v); ch.append(b); });
+        sheet.append(ch);
+      }
+      const mi = allMonths.indexOf(cur.month);
+      sheet.append(head(MN[+cur.month.slice(5) - 1] + ' ' + cur.month.slice(0, 4),
+        () => { cur.month = allMonths[mi - 1]; render(); }, () => { cur.month = allMonths[mi + 1]; render(); }, mi > 0, mi >= 0 && mi < allMonths.length - 1));
+      const wk = el('div', 'ip-wd'); WDH.forEach((w) => wk.append(el('span', null, w))); sheet.append(wk);
+      const g = el('div', 'ip-days');
+      const first = new Date(cur.month + '-01T00:00:00Z'), n = new Date(Date.UTC(+cur.month.slice(0, 4), +cur.month.slice(5), 0)).getUTCDate();
+      for (let i = 0; i < (first.getUTCDay() + 6) % 7; i++) g.append(el('span'));
+      for (let d = 1; d <= n; d++) {
+        const iso = cur.month + '-' + String(d).padStart(2, '0');
+        const b = el('button', 'ip-d', String(d)); b.type = 'button';
+        if (!days.includes(iso)) b.disabled = true;
+        if (iso === val) b.classList.add('sel');
+        if (iso === today()) b.classList.add('now');
+        const wd = new Date(iso + 'T00:00:00Z').getUTCDay(); if (wd === 0 || wd === 6) b.classList.add('we');
+        b.onclick = () => choose(iso);
+        g.append(b);
+      }
+      sheet.append(g);
+      if (monthsOpt.has(cur.month)) {
+        const b = el('button', 'ip-whole' + (val === cur.month ? ' sel' : ''), 'Весь ' + MN[+cur.month.slice(5) - 1].toLowerCase()); b.type = 'button';
+        b.onclick = () => choose(cur.month); sheet.append(b);
+      }
+    }
+    place();
+  };
+  const open = (sel, btn, mode) => {
+    if (cur && cur.sel === sel) { close(); return; }
+    cur = {sel, btn, mode, month: null, year: null};
+    btn.setAttribute('aria-expanded', 'true');
+    sheet.hidden = false; back.hidden = false;
+    render();
+  };
+  const attach = (id, mode) => {
+    const sel = document.getElementById(id); if (!sel || sel.dataset.ios) return;
+    sel.dataset.ios = '1'; sel.classList.add('ios-native');
+    const btn = el('button', 'ios-btn'); btn.type = 'button'; btn.setAttribute('aria-haspopup', 'dialog'); btn.setAttribute('aria-expanded', 'false');
+    const lab = el('span', 'ios-lab'); const chev = el('span', 'ios-chev', '⌄');
+    btn.append(lab, chev);
+    sel.after(btn);
+    const sync = () => { const o = sel.options[sel.selectedIndex]; lab.textContent = o ? o.textContent : '—'; };
+    new MutationObserver(sync).observe(sel, {childList: true, subtree: true});
+    sel.addEventListener('change', sync); setTimeout(sync, 0);
+    btn.addEventListener('click', (e) => { e.preventDefault(); open(sel, btn, mode); });
+    const orig = window.kxRerender; // после перерисовки подпись берётся заново
+    if (orig && !window.kxIosHooked) { window.kxIosHooked = true; window.kxRerender = () => { orig(); document.querySelectorAll('.kx select.ios-native').forEach((s) => s.dispatchEvent(new Event('kx-sync'))); }; }
+    sel.addEventListener('kx-sync', sync);
+  };
+  attach('day-pick', 'day'); attach('rooms-pick', 'day'); attach('tabel-pick', 'month'); attach('pr-pick', 'month');
+  dash.onData(() => document.querySelectorAll('.kx select.ios-native').forEach((s) => s.dispatchEvent(new Event('kx-sync'))));
+}
