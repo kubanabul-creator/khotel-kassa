@@ -519,3 +519,13 @@ html,body{margin:0;padding:0}
 .kx .tcal tr.dept td{border-radius:8px;padding:6px 10px}
 .kx tr.dept td > b,.kx tr.dept td > small{position:sticky;left:10px}
 .kx[data-tcal="1"] #tabel-add-all{display:none!important}
+/* Даты календаря смен — как в «Календаре» iPhone: день недели сверху, число в кружке, сегодня — красный круг */
+.kx .tcal th.cd{min-width:32px;padding:2px 0 6px;font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','Plus Jakarta Sans',system-ui,sans-serif}
+.kx .tcal th.cd small{display:block;font-size:10px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);margin-bottom:3px}
+.kx .tcal th.cd span{display:grid;place-items:center;width:28px;height:28px;margin:0 auto;border-radius:50%;font-size:15px;font-weight:600;color:var(--ink);font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+.kx .tcal th.we small{color:var(--muted)}
+.kx .tcal th.we span{color:var(--muted);font-weight:500}
+.kx .tcal th.td{background:transparent;border-radius:0}
+.kx .tcal th.td small{color:#ff3b30}
+.kx .tcal th.td span{background:#ff3b30;color:#fff;font-weight:700}
+.kx .tcal td.td{outline:1.5px solid color-mix(in srgb,#ff3b30 60%,transparent)}

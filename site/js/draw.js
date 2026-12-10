@@ -1184,7 +1184,7 @@ live('tabel-cal', (tbl) => {
   for (let i = 1; i <= n; i++) {
     const iso = m + '-' + String(i).padStart(2, '0'), wd = new Date(iso + 'T00:00:00Z').getUTCDay();
     const h = document.createElement('th'); h.className = 'cd' + (wd === 0 || wd === 6 ? ' we' : '') + (iso === today ? ' td' : '');
-    h.innerHTML = '<span>' + i + '</span><small>' + WD[wd] + '</small>'; hr.append(h);
+    h.innerHTML = '<small>' + WD[wd] + '</small><span>' + i + '</span>'; hr.append(h);
   }
   const hs = document.createElement('th'); hs.className = 'num'; hs.textContent = 'Смен'; hr.append(hs);
   th.append(hr); tbl.append(th);
