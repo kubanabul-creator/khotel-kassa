@@ -988,7 +988,23 @@ const tabLink = () => { const d = dash.data('tablink'); return new Map(d.status 
 const tabelPick = document.getElementById('tabel-pick');
 if (tabelPick) tabelPick.addEventListener('change', () => { tabelMonth = tabelPick.value; window.kxRerender(); });
 const posOrder = (p) => { const i = ['fom', 'recep', 'host', 'bell'].findIndex((x) => String(p).toLowerCase().startsWith(x)); return i < 0 ? 9 : i; };
-const sortTab = (rows) => rows.slice().sort((a, b) => posOrder(a.position) - posOrder(b.position) || a.row_no - b.row_no);
+const sortTab = (rows) => rows.slice().sort((a, b) => window.kxDept(a.position)[0] - window.kxDept(b.position)[0] || a.row_no - b.row_no);
+// Строка-заголовок отдела в таблице
+const deptRow = (tb, name, n, cols) => {
+  const tr = document.createElement('tr'); tr.className = 'dept';
+  const c = document.createElement('td'); c.colSpan = cols;
+  const b = document.createElement('b'); b.textContent = name; const sm = document.createElement('small'); sm.textContent = ' · ' + n + ' чел.';
+  c.append(b, sm); tr.append(c); tb.append(tr);
+};
+const withDepts = (rows, cols, tb, each) => {
+  let cur = null;
+  const counts = {}; rows.forEach((r) => { const d = window.kxDept(r.position || (r.r && r.r.position))[1]; counts[d] = (counts[d] || 0) + 1; });
+  rows.forEach((r) => {
+    const d = window.kxDept(r.position || (r.r && r.r.position))[1];
+    if (d !== cur) { cur = d; deptRow(tb, d, counts[d], cols); }
+    each(r);
+  });
+};
 
 live('tabel-title', (el) => {
   const ms = tabMonths(), m = tabSel();
@@ -1045,10 +1061,19 @@ const payRows = () => {
   return sortTab(tabRows(tabSel())).filter((r) => paySel.has(payKey(r))).map((r) => {
     const st = staffFor(r), l = lk.get(r.id) || {cash_adv: 0};
     const rate = st && st.shift_rate != null ? +st.shift_rate : null, sal = st && st.salary != null ? +st.salary : null;
-    const calc = (sh) => rate != null ? sh * rate : sal != null && r.shifts > 0 ? sal * sh / r.shifts : null;
-    const now = calc(r.done_shifts), month = calc(r.shifts);
+    const fixed = st && (sal != null || st.salary_usd != null || st.bonus_pct != null);
+    let now, month;
+    if (rate != null) { now = r.done_shifts * rate; month = r.shifts * rate; }
+    else if (fixed && r.shifts > 0 && st.salary_usd == null && st.bonus_pct == null) { now = sal * r.done_shifts / r.shifts; month = sal; }
+    else if (fixed) {
+      // оклад без отметок в табеле: за полный месяц; «на сегодня» — по доле прошедших дней
+      month = staffMonth(st).v;
+      const t = window.kxToday(), m = r.month, nd = r.ndays || 30;
+      const frac = t.slice(0, 7) > m ? 1 : t.slice(0, 7) < m ? 0 : Math.min(1, +t.slice(8, 10) / nd);
+      now = month == null ? null : month * frac;
+    } else { now = null; month = null; }
     const adv = Math.max(+r.advance || 0, +l.cash_adv || 0);
-    return {r, st, rate, sal, now, month, adv, cash_adv: +l.cash_adv || 0, pay: month == null ? null : month - adv};
+    return {r, st, rate, sal, now, month, adv, cash_adv: +l.cash_adv || 0, pay: month == null ? null : month - adv, position: r.position};
   });
 };
 live('pay-count', (el) => { const n = payRows().length; el.textContent = n ? '(' + n + ')' : ''; });
@@ -1090,7 +1115,7 @@ live('pay-rows', (tb) => {
   if (card) card.querySelector('.scroll').hidden = !rows.length;
   if (!rows.length) return;
   const tot = {done: 0, ds: 0, hours: 0, now: 0, month: 0, adv: 0, pay: 0};
-  rows.forEach((x) => {
+  withDepts(rows, 11, tb, (x) => {
     const tr = document.createElement('tr');
     tdNode(tr, person(x.r.name)); td(tr, x.r.position);
     td(tr, x.r.done, 'num'); td(tr, x.r.done_shifts, 'num'); td(tr, x.r.hours, 'num');
@@ -1125,7 +1150,7 @@ live('tabel-rows', (tb) => {
   if (payAll) { const n = rows.filter((r) => paySel.has(payKey(r))).length; payAll.checked = !!rows.length && n === rows.length; payAll.indeterminate = n > 0 && n < rows.length; }
   if (!rows.length) { const tr = document.createElement('tr'); td(tr, 'В табеле за этот месяц пока нет строк.', 'ok').colSpan = 13; tb.append(tr); return; }
   const tot = {done: 0, done_shifts: 0, work: 0, shifts: 0, hours: 0, off: 0, train: 0, cash_shifts: 0, advance: 0, cash_adv: 0};
-  rows.forEach((r) => {
+  withDepts(rows, 13, tb, (r) => {
     const l = lk.get(r.id) || {cash_shifts: 0, cash_adv: 0};
     const tr = document.createElement('tr'); tr.dataset.key = r.id;
     const lab = document.createElement('label'); lab.className = 'chk';
@@ -1164,7 +1189,7 @@ live('tabel-cal', (tbl) => {
   const hs = document.createElement('th'); hs.className = 'num'; hs.textContent = 'Смен'; hr.append(hs);
   th.append(hr); tbl.append(th);
   const tb = document.createElement('tbody');
-  rows.forEach((r) => {
+  withDepts(rows, n + 2, tb, (r) => {
     const tr = document.createElement('tr');
     const c0 = document.createElement('td'); c0.className = 'cn ed'; c0.append(person(r.name)); c0.title = 'Нажмите, чтобы изменить или убрать';
     c0.onclick = () => personMenu(c0, r);
@@ -1326,6 +1351,21 @@ if (addPersonBtn) addPersonBtn.onclick = () => {
     try { (await window.kxDb.insert('timesheet', [{id: m + '|' + n, month: m, sheet: 'сайт', row_no: n, name, position: position || null, norm_hours: +norm || 12, days: {}, ndays: daysIn(m)}])).forEach((row) => putRow('tabel', row)); }
     catch (e) { fail(e); }
   };
+};
+const addAllBtn = document.getElementById('tabel-add-all');
+if (addAllBtn) addAllBtn.onclick = async () => {
+  const m = tabSel(); if (!m || !window.kxDb) return;
+  const have = baseRows('tabel').filter((x) => x.month === m);
+  const miss = baseRows('staff').filter((s) => s.full_name && !have.some((t) => window.kxSameName(t.name, s.full_name)));
+  if (!miss.length) { alert('Все сотрудники из штатного расписания уже есть в табеле за ' + monLabel(m) + '.'); return; }
+  if (!confirm('Добавить в табель за ' + monLabel(m) + ' сотрудников из штатного расписания: ' + miss.length + ' чел.?')) return;
+  addAllBtn.disabled = true;
+  try {
+    let n = Math.max(0, ...have.map((x) => +x.row_no || 0));
+    const rows = miss.map((s) => { n++; return {id: m + '|' + n, month: m, sheet: 'штатное', row_no: n, name: s.full_name, position: s.position || null, norm_hours: +s.norm_hours || 12, days: {}, ndays: daysIn(m)}; });
+    dash.setBase('tabel', baseRows('tabel').concat(await window.kxDb.insert('timesheet', rows))); dash.refresh();
+  } catch (e) { fail(e); }
+  addAllBtn.disabled = false;
 };
 const addMonthBtn = document.getElementById('tabel-add-month');
 if (addMonthBtn) addMonthBtn.onclick = async () => {

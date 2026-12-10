@@ -512,3 +512,10 @@ html,body{margin:0;padding:0}
 .kx .seg.anav{grid-template-columns:1fr 1fr 1fr}
 .kx .seg.anav button{flex-direction:column;align-items:center;text-align:center;padding:10px 6px}
 }
+/* Отделы в табеле */
+.kx tr.dept td{background:color-mix(in srgb,var(--blue) 9%,var(--panel))!important;padding:8px 12px;font-size:13.5px;letter-spacing:.02em;border-bottom:0;position:static!important}
+.kx tr.dept td b{color:var(--blue);font-weight:800;text-transform:uppercase;font-size:12.5px;letter-spacing:.06em}
+.kx tr.dept td small{color:var(--muted)}
+.kx .tcal tr.dept td{border-radius:8px;padding:6px 10px}
+.kx tr.dept td > b,.kx tr.dept td > small{position:sticky;left:10px}
+.kx[data-tcal="1"] #tabel-add-all{display:none!important}

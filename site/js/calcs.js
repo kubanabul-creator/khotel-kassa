@@ -710,4 +710,16 @@ dash.calc('payanom', {
     return out;
   }
 });
+
+// Отдел по должности: порядок и название группы в табеле
+window.kxDept = (pos) => {
+  const t = String(pos || '').toLowerCase();
+  if (/recep|ресеп/.test(t)) return [1, 'Ресепшен'];
+  if (/bell|белл/.test(t)) return [2, 'Беллбои'];
+  if (/горнич|maid|хк|hk|house|хаус|техничк|прачк|laundry/.test(t)) return [3, 'Housekeeping'];
+  if (/повар|кух|cook|chef|официант/.test(t)) return [4, 'Кухня'];
+  if (/техник|охран|security|инженер/.test(t)) return [5, 'Техслужба и охрана'];
+  if (/директор|бухгалт|управ|закуп|менедж|fom|admin/.test(t)) return [6, 'Администрация'];
+  return [7, 'Другие'];
+};
 }
