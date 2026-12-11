@@ -571,3 +571,9 @@ html,body{margin:0;padding:0}
 .kx .ios-btn{min-width:0;flex:1}
 }
 @media print{.kx .ios-chev{display:none}}
+
+/* Прошедшие заполненные смены под защитой */
+.kx .tcal td.cc.lk{cursor:not-allowed;background-image:linear-gradient(225deg,color-mix(in srgb,var(--muted) 55%,transparent) 0 5px,transparent 5px)}
+.kx .tcal td.cc.lk:hover{outline-color:var(--muted)}
+.kx .lk-note{font-size:13px;color:var(--muted);margin:6px 0 0}
+.kx[data-past="1"] .lk-note{display:none}

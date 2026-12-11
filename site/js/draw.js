@@ -1198,10 +1198,13 @@ live('tabel-cal', (tbl) => {
       const iso = m + '-' + String(i).padStart(2, '0'), raw = r.days[String(i)], c = window.kxCell(raw);
       const cell = document.createElement('td'); cell.className = 'cc ed k-' + c.kind + (iso === today ? ' td' : '') + (iso > today ? ' fut' : '');
       cell.tabIndex = 0; cell.setAttribute('role', 'button');
-      cell.onclick = () => dayMenu(cell, r, i, raw);
-      cell.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); dayMenu(cell, r, i, raw); } };
+      const lock = pastLocked(iso, raw, today);
+      if (lock) cell.classList.add('lk');
+      cell.onclick = () => (lock ? lockMsg(cell) : dayMenu(cell, r, i, raw));
+      cell.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); cell.onclick(); } };
       cell.textContent = c.kind === 'work' ? String(raw).trim() : c.kind === 'off' ? '·' : c.kind === 'train' ? 'стж' : c.kind === 'fired' ? 'ув' : c.kind === 'mark' ? '!' : '';
       cell.title = i + ' ' + MONG[+m.slice(5) - 1] + ': ' + (c.kind === 'work' ? c.hours + ' ч' : c.kind === 'off' ? 'выходной' : c.kind === 'train' ? 'стажировка' : c.kind === 'fired' ? 'уволен(а)' : c.kind === 'mark' ? c.text : 'не заполнено');
+      if (lock) cell.title += ' · защищено';
       tr.append(cell);
     }
     const cs = document.createElement('td'); cs.className = 'num'; cs.textContent = String(r.shifts); tr.append(cs);
@@ -1287,6 +1290,14 @@ const putRow = (id, row) => { const rows = baseRows(id).filter((x) => x.id !== r
 const dropRow = (id, rowId) => { dash.setBase(id, baseRows(id).filter((x) => x.id !== rowId)); dash.refresh(); };
 const tabRaw = (id) => baseRows('tabel').find((x) => x.id === id);
 
+// Прошедшие заполненные смены меняют только владелец, бухгалтер и роли с правом tabel_past (то же проверяет база)
+const pastLocked = (iso, raw, today) => !(window.kxCan && window.kxCan.past) && iso < today && String(raw == null ? '' : raw).trim() !== '';
+const lockMsg = (cell) => openPop(cell, 'Смена защищена', (pp) => {
+  const l = document.createElement('div'); l.className = 'pl';
+  l.textContent = 'Эта смена уже прошла и заполнена. Изменить её может владелец, бухгалтер или сотрудник, которому владелец дал право «менять прошедшие смены».';
+  pp.append(l);
+});
+const hasPastFilled = (r) => !(window.kxCan && window.kxCan.past) && Object.entries(r.days || {}).some(([d, v]) => pastLocked(r.month + '-' + String(d).padStart(2, '0'), v, window.kxToday()));
 const dayMenu = (cell, r, day, raw) => {
   if (!window.kxDb) return;
   const save = async (v) => {
@@ -1320,7 +1331,7 @@ const personMenu = (cell, r) => {
     const av = field('Аванс, сом', inp(raw.advance, 'number'));
     const nt = field('Примечание', inp(raw.note));
     f.append(ok);
-    pp.append(popBtn('Убрать из этого месяца', 'danger', async () => {
+    if (!hasPastFilled(raw.days ? raw : r)) pp.append(popBtn('Убрать из этого месяца', 'danger', async () => {
       if (!confirm('Убрать «' + r.name + '» из табеля за ' + monLabel(r.month) + '? Все отметки этого месяца пропадут.')) return;
       closePop(); busy(cell, true);
       try { await window.kxDb.remove('timesheet', r.id); dropRow('tabel', r.id); } catch (e) { busy(cell, false); fail(e); }
@@ -1709,7 +1720,8 @@ window.addEventListener('afterprint', applyTabelSub);
 // Вкладка «Доступы» (только владелец): роли с разделами и роль каждого сотрудника
 const SECTIONS = [['overview', 'Обзор'], ['anom', 'Нестыковки (и сверка смен)'], ['income', 'Поступления'], ['expenses', 'Расходы'], ['avans', 'Авансы и выдачи'],
   ['week', 'Аналитика: неделя'], ['analytics', 'Аналитика: прогноз и кассиры'], ['rooms', 'Номера'],
-  ['tabel', 'Персонал: всё (табель, зарплата, штатное)'], ['tabel_cal', 'Персонал: только календарь смен']];
+  ['tabel', 'Персонал: всё (табель, зарплата, штатное)'], ['tabel_cal', 'Персонал: только календарь смен'],
+  ['tabel_past', 'Персонал: менять прошедшие смены (уже заполненные)']];
 const SECT_NAME = new Map(SECTIONS);
 let accRows = [], accRoles = [], accDirty = new Map(), accRoleDirty = new Map();
 const accState = () => {

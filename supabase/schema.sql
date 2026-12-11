@@ -364,3 +364,9 @@ create policy "perm read" on public.payroll for select to authenticated using ((
 alter table public.staff add column if not exists salary_usd numeric;   -- оклад в долларах
 alter table public.staff add column if not exists bonus_pct numeric;    -- % с оборота месяца
 alter table public.payroll add column if not exists turnover numeric;   -- оборот месяца (строка бонуса ген. директора)
+
+-- Миграция tabel_past_lock: прошедшие заполненные смены защищены.
+-- Триггер private.tabel_past_lock (before update/delete на timesheet): для вошедших пользователей
+-- без права tabel_past нельзя менять или очищать заполненный день, дата которого раньше сегодняшней
+-- (время Бишкека), и нельзя удалить строку с такими днями. Владелец — всегда может, бухгалтеру право
+-- tabel_past добавлено в роль. Загрузчик (service role) не ограничен.

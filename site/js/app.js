@@ -200,12 +200,13 @@
     window.kxRole = data[0].role || 'custom';
     window.kxRoleName = data[0].role_name || '';
     const ALL = ['overview', 'rooms', 'anom', 'income', 'expenses', 'avans', 'tabel', 'week', 'analytics'];
-    window.kxPerms = window.kxRole === 'owner' ? ALL.concat('audit', 'access', 'limits') : (data[0].perms || []);
+    window.kxPerms = window.kxRole === 'owner' ? ALL.concat('tabel_past', 'audit', 'access', 'limits') : (data[0].perms || []);
     const P = window.kxPerms, has = (...x) => x.some((k) => P.includes(k));
     window.kxCan = {cash: has('overview', 'income', 'expenses', 'avans', 'week', 'analytics', 'anom'), rooms: has('rooms', 'overview', 'anom'),
-      anom: has('anom'), tabel: has('tabel'), tabelCal: has('tabel', 'tabel_cal')};
+      anom: has('anom'), tabel: has('tabel'), tabelCal: has('tabel', 'tabel_cal'), past: has('tabel_past')};
     $('app').dataset.role = window.kxRole;
     $('app').dataset.tcal = window.kxCan.tabelCal && !window.kxCan.tabel ? '1' : '';
+    $('app').dataset.past = window.kxCan.past ? '1' : '';
     $('app').dataset.nocash = window.kxCan.cash ? '' : '1';
     $('who').textContent = (data[0].note || session.user.email).replace(/@kassa\.khotel$/, '');
     try { if (!sessionStorage.getItem('kx-logged')) { sessionStorage.setItem('kx-logged', '1'); sb.rpc('log_event', {p_action: 'Вход'}).then(() => {}, () => {}); } } catch (e) {}
