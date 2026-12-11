@@ -58,7 +58,9 @@ Deno.serve(async (req) => {
       if (role === "owner") return out(400, { error: "Роль владельца с сайта не выдаётся" });
       if (await findUser()) return out(409, { error: "Такой логин уже есть" });
       const note = String(body.note ?? "").trim().slice(0, 120) || null;
-      const { error: ie } = await asOwner.from("allowed_emails").upsert({ email, note, role, perms: [] }, { onConflict: "email" });
+      // Если логин остался в списке от прошлой неудачной попытки — убираем и добавляем заново (обычная вставка, без upsert)
+      await asOwner.from("allowed_emails").delete().eq("email", email);
+      const { error: ie } = await asOwner.from("allowed_emails").insert({ email, note, role, perms: [] });
       if (ie) return out(400, { error: "Не удалось добавить в список доступа: " + ie.message });
       const { error: ce } = await admin.auth.admin.createUser({ email, password, email_confirm: true });
       if (ce) {
