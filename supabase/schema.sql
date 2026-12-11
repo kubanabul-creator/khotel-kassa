@@ -370,3 +370,9 @@ alter table public.payroll add column if not exists turnover numeric;   -- об�
 -- без права tabel_past нельзя менять или очищать заполненный день, дата которого раньше сегодняшней
 -- (время Бишкека), и нельзя удалить строку с такими днями. Владелец — всегда может, бухгалтеру право
 -- tabel_past добавлено в роль. Загрузчик (service role) не ограничен.
+
+-- Миграция tabel_depts_scope: отделы в календаре смен по ролям.
+-- access_roles.depts и allowed_emails.depts (для «Своей настройки»): ключи admin, reception, hk, bell,
+-- kitchen, tech, other; пустой список = все отделы. private.dept_of(position) — то же правило, что
+-- window.kxDept. private.my_depts()/dept_ok() фильтруют строки timesheet в политиках чтения и записи и в
+-- tabel_set_day. Ресепшен: reception+bell, housekeeping: hk. my_access() возвращает depts.

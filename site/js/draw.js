@@ -1723,6 +1723,27 @@ const SECTIONS = [['overview', 'Обзор'], ['anom', 'Нестыковки (и
   ['tabel', 'Персонал: всё (табель, зарплата, штатное)'], ['tabel_cal', 'Персонал: только календарь смен'],
   ['tabel_past', 'Персонал: менять прошедшие смены (уже заполненные)']];
 const SECT_NAME = new Map(SECTIONS);
+// Отделы в календаре смен (те же группы, что window.kxDept; база проверяет по private.dept_of)
+const DEPTS = [['admin', 'Администрация'], ['reception', 'Ресепшен'], ['hk', 'Housekeeping'], ['bell', 'Беллбои'], ['kitchen', 'Кухня'], ['tech', 'Техслужба и охрана'], ['other', 'Другие']];
+const DEPT_NAME = new Map(DEPTS);
+const deptGrid = (depts, onChange) => {
+  const w = document.createElement('div'); w.className = 'acc-depts';
+  const h = document.createElement('div'); h.className = 'acc-dh'; h.textContent = 'Какие отделы видит в календаре смен';
+  const sm = document.createElement('small'); sm.textContent = depts.length ? '' : 'Ничего не отмечено — видит все отделы';
+  h.append(sm); w.append(h);
+  const grid = document.createElement('div'); grid.className = 'acc-grid acc-dgrid';
+  DEPTS.forEach(([id, label]) => {
+    const l = document.createElement('label'); l.className = 'chk acc-chk';
+    const cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = depts.includes(id);
+    cb.onchange = () => onChange(cb.checked ? depts.filter((x) => x !== id).concat(id) : depts.filter((x) => x !== id));
+    const sp = document.createElement('span'); sp.textContent = label;
+    l.append(cb, sp); grid.append(l);
+  });
+  w.append(grid);
+  return w;
+};
+const seesTabel = (perms) => perms.includes('tabel') || perms.includes('tabel_cal');
+const deptText = (d) => (d && d.length ? d.map((x) => DEPT_NAME.get(x) || x).join(', ') : 'все отделы');
 let accRows = [], accRoles = [], accDirty = new Map(), accRoleDirty = new Map();
 const accState = () => {
   const n = accDirty.size + accRoleDirty.size;
@@ -1746,7 +1767,7 @@ const permGrid = (perms, onChange) => {
   return grid;
 };
 const sameSet = (a, b) => JSON.stringify([...(a || [])].sort()) === JSON.stringify([...(b || [])].sort());
-const roleCur = (r) => accRoleDirty.get(r.key) || {name: r.name, perms: r.perms || []};
+const roleCur = (r) => accRoleDirty.get(r.key) || {name: r.name, perms: r.perms || [], depts: r.depts || []};
 const accRender = () => {
   const box = document.getElementById('acc-list'); if (!box) return;
   box.replaceChildren();
@@ -1759,15 +1780,16 @@ const accRender = () => {
     const nl = document.createElement('label'); nl.className = 'acc-note';
     const ns = document.createElement('span'); ns.textContent = 'Название роли';
     const ni = document.createElement('input'); ni.type = 'text'; ni.value = cur.name;
-    const setR = (name, perms) => {
-      if (name === r.name && sameSet(perms, r.perms)) accRoleDirty.delete(r.key); else accRoleDirty.set(r.key, {name, perms});
+    const setR = (name, perms, depts) => {
+      if (name === r.name && sameSet(perms, r.perms) && sameSet(depts, r.depts)) accRoleDirty.delete(r.key); else accRoleDirty.set(r.key, {name, perms, depts});
       accRender(); accState();
     };
-    ni.onchange = () => setR(ni.value.trim() || r.name, cur.perms);
+    ni.onchange = () => setR(ni.value.trim() || r.name, cur.perms, cur.depts);
     nl.append(ns, ni); card.append(nl);
     const users = accRows.filter((u) => (accDirty.get(u.email) || u).role === r.key).length;
     const cnt = document.createElement('small'); cnt.className = 'acc-cnt'; cnt.textContent = users ? 'Сотрудников с этой ролью: ' + users : 'Пока ни у кого нет этой роли';
-    card.append(cnt, permGrid(cur.perms, (p) => setR(cur.name, p)));
+    card.append(cnt, permGrid(cur.perms, (p) => setR(cur.name, p, cur.depts)));
+    if (seesTabel(cur.perms)) card.append(deptGrid(cur.depts, (d) => setR(cur.name, cur.perms, d)));
     box.append(card);
   });
   const addR = document.createElement('div'); addR.className = 'acc-person acc-add';
@@ -1783,7 +1805,7 @@ const accRender = () => {
   const p2 = document.createElement('p'); p2.className = 'sub acc-sec'; p2.textContent = 'Выберите роль каждому. «Своя настройка» — отметить разделы для одного человека отдельно.'; box.append(p2);
   box.append(accNewCard());
   accRows.forEach((u) => {
-    const cur = accDirty.get(u.email) || {note: u.note || '', role: u.role, perms: u.perms || []};
+    const cur = accDirty.get(u.email) || {note: u.note || '', role: u.role, perms: u.perms || [], depts: u.depts || []};
     const card = document.createElement('div'); card.className = 'acc-person' + (accDirty.has(u.email) ? ' dirty' : '');
     const head = document.createElement('div'); head.className = 'acc-h';
     head.append(person(cur.note || whoLogin(u.email)));
@@ -1795,7 +1817,7 @@ const accRender = () => {
     }
     const set = (patch) => {
       const n = Object.assign({}, cur, patch);
-      if (n.note === (u.note || '') && n.role === u.role && sameSet(n.perms, u.perms)) accDirty.delete(u.email); else accDirty.set(u.email, n);
+      if (n.note === (u.note || '') && n.role === u.role && sameSet(n.perms, u.perms) && sameSet(n.depts, u.depts)) accDirty.delete(u.email); else accDirty.set(u.email, n);
       accRender(); accState();
     };
     const nl = document.createElement('label'); nl.className = 'acc-note';
@@ -1810,15 +1832,19 @@ const accRender = () => {
     const oc = document.createElement('option'); oc.value = 'custom'; oc.textContent = 'Своя настройка'; oc.selected = cur.role === 'custom' || !accRoles.some((r) => r.key === cur.role); sel.append(oc);
     sel.onchange = () => {
       const r = accRoles.find((x) => x.key === sel.value);
-      set({role: sel.value, perms: sel.value === 'custom' ? (r ? roleCur(r).perms : cur.perms.length ? cur.perms : (accRoles.find((x) => x.key === cur.role) ? roleCur(accRoles.find((x) => x.key === cur.role)).perms : [])) : cur.perms});
+      const was = accRoles.find((x) => x.key === cur.role);
+      set({role: sel.value, perms: sel.value === 'custom' ? (r ? roleCur(r).perms : cur.perms.length ? cur.perms : (was ? roleCur(was).perms : [])) : cur.perms,
+        depts: sel.value === 'custom' && was ? roleCur(was).depts : cur.depts});
     };
     rl.append(rs, sel); card.append(rl);
     const role = accRoles.find((r) => r.key === cur.role);
-    if (cur.role === 'custom' || !role) card.append(permGrid(cur.perms, (p) => set({perms: p})));
-    else {
-      const list = roleCur(role).perms.map((x) => SECT_NAME.get(x) || x);
+    if (cur.role === 'custom' || !role) {
+      card.append(permGrid(cur.perms, (p) => set({perms: p})));
+      if (seesTabel(cur.perms)) card.append(deptGrid(cur.depts, (d) => set({depts: d})));
+    } else {
+      const rc = roleCur(role), list = rc.perms.map((x) => SECT_NAME.get(x) || x);
       const p = document.createElement('p'); p.className = 'acc-sum';
-      p.textContent = list.length ? 'Видит: ' + list.join(', ') + '.' : 'У этой роли пока нет разделов.';
+      p.textContent = (list.length ? 'Видит: ' + list.join(', ') + '.' : 'У этой роли пока нет разделов.') + (seesTabel(rc.perms) ? ' Календарь смен: ' + deptText(rc.depts) + '.' : '');
       card.append(p);
     }
     const act = document.createElement('div'); act.className = 'acc-act';
@@ -1900,11 +1926,11 @@ if (accSave) accSave.onclick = async () => {
   const st = document.getElementById('acc-state'); if (st) st.textContent = 'Сохраняем…';
   try {
     for (const [key, v] of accRoleDirty) {
-      const row = await window.kxAccess.saveRole(key, {name: v.name, perms: v.perms});
+      const row = await window.kxAccess.saveRole(key, {name: v.name, perms: v.perms, depts: v.depts || []});
       accRoles = accRoles.map((x) => (x.key === key ? row : x));
     }
     for (const [email, v] of accDirty) {
-      const row = await window.kxAccess.save(email, {note: v.note || null, role: v.role, perms: v.perms});
+      const row = await window.kxAccess.save(email, {note: v.note || null, role: v.role, perms: v.perms, depts: v.depts || []});
       accRows = accRows.map((x) => (x.email === email ? row : x));
     }
     accDirty = new Map(); accRoleDirty = new Map(); accRender(); accState();

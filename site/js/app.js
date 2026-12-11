@@ -99,7 +99,7 @@
   // Запись с сайта: табель и штатное расписание (права проверяет база)
   const one = async (q) => { const {data, error} = await q; if (error) throw error; return data; };
   window.kxAccess = {
-    list: () => one(sb.from('allowed_emails').select('email,note,role,perms,added_at').order('added_at')),
+    list: () => one(sb.from('allowed_emails').select('email,note,role,perms,depts,added_at').order('added_at')),
     roles: () => one(sb.from('access_roles').select('*').order('sort')),
     save: (email, patch) => one(sb.from('allowed_emails').update(patch).eq('email', email).select().single()),
     saveRole: (key, patch) => one(sb.from('access_roles').update(patch).eq('key', key).select().single()),
