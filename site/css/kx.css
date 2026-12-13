@@ -581,10 +581,3 @@ html,body{margin:0;padding:0}
 .kx .acc-dh{font-size:13.5px;font-weight:600;margin:0 0 6px;display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline}
 .kx .acc-dh small{font-weight:400;color:var(--muted);font-size:12.5px}
 
-/* Ссылка на прототип «Отчёт K-Hotel 2.0» */
-.kx .v2-link{display:flex;align-items:center;gap:12px;font-size:15px;font-weight:600;color:#1f9d55;text-decoration:none;border-radius:12px;padding:11px 12px;margin-top:6px;background:color-mix(in srgb,#1f9d55 10%,transparent)}
-.kx .v2-link:hover{background:color-mix(in srgb,#1f9d55 18%,transparent)}
-.kx .v2-link .v2-new{margin-left:auto;font-size:11px;font-weight:700;color:#fff;background:#1f9d55;border-radius:999px;padding:2px 7px}
-.kx[data-nocash="1"] .v2-link{display:none}
-@media(max-width:999px){.kx .v2-link{margin-top:0;padding:8px 12px;font-size:14.5px;gap:8px}}
-@media print{.kx .v2-link{display:none}}
