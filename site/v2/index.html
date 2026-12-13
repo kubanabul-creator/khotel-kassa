@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src https://uahuayvbykjiwllmvqsk.supabase.co wss://uahuayvbykjiwllmvqsk.supabase.co; base-uri 'none'; form-action 'none'">
+<meta name="theme-color" content="#f3f5f2">
+<title>Отчёт K-Hotel 2.0</title>
+<link rel="stylesheet" href="v2.css?v=__V__">
+</head>
+<body>
+<div class="k2" id="k2">
+
+<section class="auth" id="auth" hidden>
+  <form class="auth-card" id="auth-form" autocomplete="on">
+    <div class="logo"><span class="logo-i">K</span><b>K Hotel</b><span class="ver">2.0</span></div>
+    <h1>Вход в отчёт</h1>
+    <p class="muted">Тот же логин и пароль, что и в основном отчёте.</p>
+    <label><span>Логин</span><input id="auth-login" autocomplete="username" autocapitalize="none" spellcheck="false" required></label>
+    <label><span>Пароль</span><input id="auth-pass" type="password" autocomplete="current-password" required></label>
+    <button class="btn primary" id="auth-btn" type="submit">Войти</button>
+    <p class="msg" id="auth-msg" role="status"></p>
+  </form>
+</section>
+
+<section class="app" id="app" hidden>
+  <header class="top">
+    <div class="logo"><span class="logo-i">K</span><b>K Hotel</b><span class="ver">2.0</span></div>
+    <nav class="nav" id="nav" aria-label="Разделы">
+      <button type="button" data-tab="overview"><svg viewBox="0 0 24 24"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>Обзор</button>
+      <button type="button" data-tab="income"><svg viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></svg>Поступления</button>
+      <button type="button" data-tab="expenses"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12l7 7 7-7"/></svg>Расходы</button>
+      <button type="button" data-tab="avans"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.5 3.4-5.5 6.5-5.5s5.7 2 6.5 5.5M16 4.5a3.5 3.5 0 0 1 0 7M18 14.8c1.9.8 3.1 2.6 3.5 5.2"/></svg>Авансы</button>
+      <button type="button" data-tab="analytics"><svg viewBox="0 0 24 24"><path d="M3 17l5-5 4 4 8-8M15 8h5v5"/></svg>Аналитика</button>
+    </nav>
+    <div class="top-r">
+      <label class="pill-sel" title="Месяц отчёта"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/></svg><select id="month" aria-label="Месяц отчёта"></select></label>
+      <a class="v1" href="../" title="Открыть основной отчёт">Версия 1.0</a>
+      <button type="button" class="ava" id="ava" title="Выйти"></button>
+    </div>
+  </header>
+  <main class="main" id="view" aria-live="polite"><div class="loading">Загружаем данные…</div></main>
+  <div class="tip" id="tip" hidden></div>
+</section>
+
+</div>
+<script src="../js/vendor/supabase.min.js?v=__V__"></script>
+<script src="../js/config.js?v=__V__"></script>
+<script src="v2.js?v=__V__"></script>
+</body>
+</html>
