@@ -711,6 +711,77 @@ dash.calc('payanom', {
   }
 });
 
+// Таблица бухгалтера «Расходы и Доходы»: сверка с кассой ресепшена и внутри самой таблицы
+dash.calc('buhanom', {
+  title: 'Бухгалтерия: нестыковки',
+  description: 'ИТОГО в листе «Доходы» не равно сумме по дням; наличные у бухгалтера не совпадают с приходом наличных по кассе ресепшена; расход «из кассы» не найден в кассе ресепшена; расход без даты; расход от 5 000 сом без контрагента и примечания; одинаковая запись дважды.',
+  inputs: ['buh', 'ops'],
+  fn: (buh, ops) => {
+    const out = [], f0 = (v) => Math.round(+v).toLocaleString('ru-RU').replace(/,/g, ' ');
+    const dm = (iso) => iso ? iso.slice(8, 10) + '.' + iso.slice(5, 7) : '';
+    const sg = (v) => (v > 0 ? '+' : v < 0 ? '−' : '') + f0(Math.abs(v));
+    const add = (o) => out.push(Object.assign({group: 'Бухгалтерия', level: 'check', amount: null, who: '', key: ''}, o));
+    const inc = buh.filter((r) => r.kind === 'in'), exp = buh.filter((r) => r.kind === 'out');
+    const lastIn = inc.map((r) => r.date).filter(Boolean).sort().pop();
+    // 1. ИТОГО по счёту против суммы строк
+    buh.filter((r) => r.kind === 'total').forEach((t) => {
+      const s = inc.filter((r) => r.account === t.account && r.currency === t.currency).reduce((a, r) => a + +r.amount, 0);
+      if (Math.abs(s - +t.amount) > 1 && lastIn)
+        add({k: 'B|total|' + t.account, level: 'error', date: lastIn, day: dm(lastIn), key: 'месяц', type: 'ИТОГО не сходится',
+          amount: Math.abs(s - +t.amount), text: '«Доходы», ' + t.account + ': в строке ИТОГО ' + f0(t.amount) + ', а сумма по дням ' + f0(s) + ' (разница ' + sg(s - +t.amount) + ').'});
+    });
+    // 2. Наличные у бухгалтера против прихода наличных в кассу ресепшена, по дням
+    const days = inc.filter((r) => r.account === 'Наличные' && r.date).map((r) => r.date).sort();
+    if (days.length) {
+      const from = days[0], to = days[days.length - 1], b = new Map(), k = new Map();
+      inc.filter((r) => r.account === 'Наличные' && r.currency === 'KGS' && r.date).forEach((r) => b.set(r.date, (b.get(r.date) || 0) + +r.amount));
+      ops.filter((o) => o.kind === 'Приход' && o.channel === 'Касса' && o.currency === 'KGS' && o.date >= from && o.date <= to)
+        .forEach((o) => k.set(o.date, (k.get(o.date) || 0) + +o.amount));
+      [...new Set([...b.keys(), ...k.keys()])].sort().forEach((d) => {
+        const x = b.get(d) || 0, y = k.get(d) || 0;
+        if (Math.abs(x - y) > 1)
+          add({k: 'B|cash|' + d, date: d, day: dm(d), key: 'Наличные', level: Math.abs(x - y) >= 3000 ? 'error' : 'check', type: 'Наличные не сходятся с кассой',
+            amount: Math.abs(x - y), text: 'У бухгалтера наличными ' + f0(x) + ' сом, а по кассе ресепшена приход наличными ' + f0(y) + ' сом (разница ' + sg(x - y) + ').'});
+      });
+    }
+    // 3. Расход «из кассы» есть у бухгалтера, но не найден в кассе ресепшена (±3 дня, та же сумма)
+    const NOT = ['Инкассация', 'Сдача гостю', 'Размен валюты'];
+    const near = (a, b2) => Math.abs((new Date(a) - new Date(b2)) / 864e5) <= 3;
+    exp.filter((r) => /касс/i.test(r.account || '') && r.date).forEach((r) => {
+      const same = ops.filter((o) => o.kind === 'Расход' && Math.abs(+o.amount_kgs - +r.amount) < 0.5 && near(o.date, r.date));
+      const real = same.filter((o) => !NOT.includes(o.category));
+      if (real.length) return;
+      const what = [r.category, r.note].filter(Boolean).join(', ');
+      add({k: 'B|kassa|' + r.id + '|' + r.amount, date: r.date, day: dm(r.date), key: 'Касса', amount: +r.amount, who: r.counterparty || '',
+        type: same.length ? 'В кассе записано иначе' : 'Расхода нет в кассе',
+        text: f0(r.amount) + ' сом (' + (what || 'без описания') + '): ' + (same.length
+          ? 'в кассе ресепшена эта сумма записана как «' + same[0].category + '» (' + dm(same[0].date) + '), а у бухгалтера как расход.'
+          : 'у бухгалтера записано «из кассы», а в кассе ресепшена такой выдачи нет.')});
+    });
+    // 4. Даты и описание
+    exp.forEach((r) => {
+      const d = r.date || (r.month ? r.month + '-28' : null);
+      if (!d) return;
+      const base = {date: d, day: r.date ? dm(r.date) : r.month.slice(5) + '.' + r.month.slice(0, 4), key: r.account || '', amount: +r.amount, who: r.counterparty || ''};
+      if (!r.date || /дата не указана|не разобрана/.test(r.note || ''))
+        add(Object.assign({}, base, {k: 'B|nodate|' + r.id + '|' + r.amount, key: r.date ? (r.account || '') : 'месяц', type: 'Расход без даты',
+          text: f0(r.amount) + ' сом, ' + (r.category || 'без статьи') + (r.date ? ': дата не указана, взята из строки выше (' + dm(r.date) + ').' : ': вместо даты написано «' + (r.date_raw || '') + '».')}));
+      if (+r.amount >= 5000 && !r.counterparty && !(r.note || '').replace(/;?\s*дата не указана.*$/, '').trim())
+        add(Object.assign({}, base, {k: 'B|nowho|' + r.id + '|' + r.amount, level: +r.amount >= 20000 ? 'error' : 'check', type: 'Расход без описания',
+          text: f0(r.amount) + ' сом, «' + (r.category || 'без статьи') + '»: не указано, кому и за что.'}));
+    });
+    // 5. Одна и та же запись дважды
+    const seen = new Map();
+    exp.forEach((r) => {
+      const key = [r.date, r.amount, (r.counterparty || '').toLowerCase(), (r.category || '').toLowerCase()].join('|');
+      if (seen.has(key)) add({k: 'B|dup|' + key, date: r.date, day: dm(r.date), key: r.account || '', amount: +r.amount, who: r.counterparty || '',
+        type: 'Двойная запись', text: f0(r.amount) + ' сом, «' + (r.category || '') + '»: записано два раза в один день (строки ' + seen.get(key).row_no + ' и ' + r.row_no + ').'});
+      else seen.set(key, r);
+    });
+    return out;
+  }
+});
+
 // Отдел по должности: порядок и название группы в табеле
 window.kxDept = (pos) => {
   const t = String(pos || '').toLowerCase();

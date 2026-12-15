@@ -581,3 +581,6 @@ html,body{margin:0;padding:0}
 .kx .acc-dh{font-size:13.5px;font-weight:600;margin:0 0 6px;display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline}
 .kx .acc-dh small{font-weight:400;color:var(--muted);font-size:12.5px}
 
+
+/* Вкладка «Бухгалтерия»: выбор месяца в шапке карточки не растягивается по высоте на телефоне */
+.kx #tab-buh .card-h > .pick{flex:0 0 auto}

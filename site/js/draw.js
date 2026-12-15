@@ -15,7 +15,7 @@ applyTheme(saved, false);
 document.querySelectorAll('.kx .seg button[data-theme]').forEach((b) => b.addEventListener('click', () => applyTheme(b.dataset.theme, true)));
 
 // Вкладки
-const TABS = ['overview', 'rooms', 'anom', 'income', 'expenses', 'avans', 'tabel', 'week', 'analytics', 'audit', 'access', 'limits'];
+const TABS = ['overview', 'rooms', 'anom', 'income', 'expenses', 'avans', 'buh', 'tabel', 'week', 'analytics', 'audit', 'access', 'limits'];
 let current = 'overview';
 const PERMS = window.kxPerms || [];
 const ALLOWED = TABS.filter((t) => PERMS.includes(t) || (t === 'tabel' && PERMS.includes('tabel_cal'))
@@ -51,11 +51,11 @@ const showTab = (id) => {
     });
   }
   document.querySelectorAll('.kx section.tab').forEach((s) => { s.hidden = s.id !== 'tab-' + id; });
-  document.querySelectorAll('.kx .period-only').forEach((e) => { e.hidden = ['week', 'rooms', 'tabel', 'audit', 'access', 'limits'].includes(id); });
+  document.querySelectorAll('.kx .period-only').forEach((e) => { e.hidden = ['week', 'rooms', 'tabel', 'buh', 'audit', 'access', 'limits'].includes(id); });
   document.querySelectorAll('.kx .week-only').forEach((e) => { e.hidden = id !== 'week'; });
-  document.querySelectorAll('.kx .head .print-btn').forEach((e) => { e.hidden = ['rooms', 'anom', 'tabel', 'audit', 'access', 'limits'].includes(id); });
+  document.querySelectorAll('.kx .head .print-btn').forEach((e) => { e.hidden = ['rooms', 'anom', 'tabel', 'buh', 'audit', 'access', 'limits'].includes(id); });
   dash.setLink('tab-' + id);
-  const H1 = {overview: 'Обзор', rooms: 'Номера', anom: 'Нестыковки', income: 'Поступления', expenses: 'Расходы', avans: 'Авансы и выдачи', tabel: 'Персонал', week: 'Аналитика', analytics: 'Аналитика', access: 'Доступы', audit: 'Журнал изменений', limits: 'Пороги и лимиты'};
+  const H1 = {overview: 'Обзор', rooms: 'Номера', anom: 'Нестыковки', income: 'Поступления', expenses: 'Расходы', avans: 'Авансы и выдачи', buh: 'Бухгалтерия', tabel: 'Персонал', week: 'Аналитика', analytics: 'Аналитика', access: 'Доступы', audit: 'Журнал изменений', limits: 'Пороги и лимиты'};
   const h1 = document.querySelector('#app .head h1'); if (h1) h1.textContent = H1[id] || 'Движение денег';
   const tb = document.querySelector('.kx .tabs [data-tab="' + menuId + '"]'), mc = document.getElementById('menu-cur');
   if (tb && mc) { const c = tb.cloneNode(true); c.querySelectorAll('.tbadge').forEach((x) => x.remove()); mc.textContent = c.textContent.trim(); }
@@ -793,7 +793,7 @@ live('rooms-days', (tb) => {
 // Вкладка «Нестыковки»
 const periodLabel = () => { const d = dash.data('kpi'); return d.status === 'ok' && d.data[0] ? 'за ' + d.data[0].period : ''; };
 let anomGroup = 'Все';
-const AGROUPS = ['Все', 'Касса', 'Поступления', 'Расходы', 'Сводка', 'Табель'];
+const AGROUPS = ['Все', 'Касса', 'Поступления', 'Расходы', 'Бухгалтерия', 'Сводка', 'Табель'];
 const LEVEL = {error: ['Серьёзно', 'bad'], check: ['Проверить', 'warn'], info: ['Для сведения', 'info']};
 const anomAll = () => {
   const a = dash.data('anom'), d = dash.data('shifts');
@@ -807,6 +807,12 @@ const anomAll = () => {
     e.data.filter((x) => x.date <= today && (sel.includes(x.date) || (sel.includes(last) && x.date > last))).forEach((x) => list.push({
       id: 'r' + x.id, k: 'Z|' + x.date + '|' + x.rooms.join(',') + '|' + x.text.slice(0, 40), date: x.date, day: isoDM(x.date), key: x.rooms.length ? '№ ' + x.rooms.join(', ') : 'Лист сводки', who: '',
       group: 'Сводка', type: x.level === 'error' ? 'Ошибка в сводке' : 'Проверить сводку', level: x.level, amount: null, text: x.text}));
+  }
+  const ba = dash.data('buhanom');
+  if (ba.status === 'ok') {
+    const months = new Set(sel.map((x) => x.slice(0, 7)));
+    ba.data.filter((x) => sel.includes(x.date) || (x.key === 'месяц' && months.has(x.date.slice(0, 7))))
+      .forEach((x, i) => list.push(Object.assign({id: 'b' + i}, x)));
   }
   const ta0 = dash.data('tabanom'), pa0 = dash.data('payanom');
   const ta = {status: ta0.status === 'ok' ? 'ok' : ta0.status, data: (ta0.status === 'ok' ? ta0.data : []).concat(pa0.status === 'ok' ? pa0.data : [])};
@@ -1497,7 +1503,7 @@ let audRows = [], audPeople = new Map(), audLoaded = false, audEnd = false;
 const audWho = (e) => { const p = audPeople.get(String(e || '').toLowerCase()); return p && p.note ? p.note : whoLogin(e) || '—'; };
 const audKeyText = () => {
   const m = new Map();
-  ['anom', 'tabanom', 'payanom'].forEach((id) => { const d = dash.data(id); if (d.status === 'ok') d.data.forEach((x) => m.set(x.k, x.type + ': ' + x.text)); });
+  ['anom', 'tabanom', 'payanom', 'buhanom'].forEach((id) => { const d = dash.data(id); if (d.status === 'ok') d.data.forEach((x) => m.set(x.k, x.type + ': ' + x.text)); });
   return m;
 };
 const audWhat = (r, km) => {
@@ -1718,7 +1724,154 @@ window.addEventListener('beforeprint', () => document.querySelectorAll('#tab-tab
 window.addEventListener('afterprint', applyTabelSub);
 
 // Вкладка «Доступы» (только владелец): роли с разделами и роль каждого сотрудника
-const SECTIONS = [['overview', 'Обзор'], ['anom', 'Нестыковки (и сверка смен)'], ['income', 'Поступления'], ['expenses', 'Расходы'], ['avans', 'Авансы и выдачи'],
+// Вкладка «Бухгалтерия»: таблица бухгалтера «Расходы и Доходы» (загрузчик читает её каждый час)
+let buhMonth = null;
+const buhRows = () => { const d = dash.data('buh'); return d.status === 'ok' ? d.data : null; };
+const buhMonths = () => [...new Set((buhRows() || []).filter((r) => r.month && r.kind !== 'total').map((r) => r.month))].sort();
+const buhSel = () => {
+  const ms = buhMonths();
+  if (buhMonth && ms.includes(buhMonth)) return buhMonth;
+  const cur = window.kxToday().slice(0, 7), past = ms.filter((m) => m <= cur);
+  return past.length ? past[past.length - 1] : ms[ms.length - 1] || null;
+};
+const buhOf = (kind) => { const m = buhSel(); return (buhRows() || []).filter((r) => r.kind === kind && r.month === m); };
+const capFirst = (t) => { t = String(t || '').trim(); return t ? t[0].toUpperCase() + t.slice(1) : 'Без статьи'; };
+const catName = (t) => { t = String(t || '').trim(); return /^[A-ZА-ЯЁ]{2,4}$/.test(t) ? t : capFirst(t.toLowerCase()); };
+const BUH_ACC_C = ['var(--blue)', 'var(--green)', 'var(--sky)', 'var(--rose)', 'var(--violet)', 'var(--orange)', 'var(--amber)', 'var(--grey)'];
+const buhBars = (el, groups, unit, empty) => {
+  el.replaceChildren();
+  if (!groups.length) { const p = document.createElement('p'); p.className = 'empty-msg'; p.textContent = empty; el.append(p); return; }
+  const tot = d3.sum(groups, (g) => g[1]), max = d3.max(groups, (g) => g[1]) || 1;
+  groups.forEach(([name, v, extra], i) => {
+    const c = BUH_ACC_C[i % BUH_ACC_C.length];
+    const row = document.createElement('div'); row.className = 'pr';
+    const tile = document.createElement('span'); tile.className = 'tile'; tile.style.color = c;
+    tile.style.background = 'color-mix(in srgb, ' + c + ' 14%, transparent)'; tile.textContent = name.slice(0, 1).toUpperCase();
+    tile.style.fontWeight = '700';
+    const body = document.createElement('div');
+    const nm = document.createElement('div'); nm.className = 'nm'; nm.textContent = name + (extra ? ' · ' + extra : '');
+    const tr = document.createElement('div'); tr.className = 'track';
+    const f = document.createElement('div'); f.className = 'fill'; f.style.width = Math.max(2, v / max * 100) + '%'; f.style.background = c; tr.append(f);
+    body.append(nm, tr);
+    const amt = document.createElement('div'); amt.className = 'amt';
+    const sp = document.createElement('span'); sp.textContent = fmt(v);
+    const sm = document.createElement('small'); sm.textContent = pct(tot ? v / tot : 0) + ' ' + unit;
+    amt.append(sp, sm); row.append(tile, body, amt); el.append(row);
+  });
+};
+const groupSum = (rows, keyFn, extraFn) => {
+  const m = new Map();
+  rows.forEach((r) => { const k = keyFn(r); const g = m.get(k) || {v: 0, n: 0, rows: []}; g.v += +r.amount; g.n++; g.rows.push(r); m.set(k, g); });
+  return [...m.entries()].sort((a, b) => b[1].v - a[1].v).map(([k, g]) => [k, g.v, extraFn ? extraFn(g) : '']);
+};
+const buhPick = document.getElementById('buh-pick');
+if (buhPick) buhPick.addEventListener('change', () => { buhMonth = buhPick.value; window.kxRerender(); });
+live('buh-pick-fill', () => {
+  if (!buhPick) return;
+  const ms = buhMonths(), cur = buhSel();
+  buhPick.replaceChildren(...ms.slice().reverse().map((m) => { const o = document.createElement('option'); o.value = m; o.textContent = monLabel(m); return o; }));
+  if (cur) buhPick.value = cur;
+});
+live('buh-status', (el) => {
+  const d = dash.data('buh');
+  if (d.status === 'error') { el.textContent = 'Не удалось загрузить данные бухгалтера.'; return; }
+  if (d.status !== 'ok') { el.textContent = 'Загрузка…'; return; }
+  const t = d.data.map((r) => r.loaded_at).filter(Boolean).sort().pop();
+  el.textContent = t ? 'Данные из таблицы бухгалтера на ' + stamp2(t) + '. Загрузчик перечитывает её каждый час.' : 'Таблица ещё не загружалась.';
+});
+live('buh-kpi', (el) => {
+  el.replaceChildren();
+  if (!buhRows()) return;
+  const inc = buhOf('in'), exp = buhOf('out');
+  const kgs = d3.sum(inc.filter((r) => r.currency === 'KGS'), (r) => +r.amount), usd = d3.sum(inc.filter((r) => r.currency === 'USD'), (r) => +r.amount);
+  const out = d3.sum(exp, (r) => +r.amount);
+  const an = dash.data('buhanom'), m = buhSel();
+  const bad = an.status === 'ok' ? an.data.filter((x) => x.date && x.date.slice(0, 7) === m).length : 0;
+  [['Поступило', fmt(kgs), 'сом' + (usd ? ' и ' + fmt(usd) + ' $' : '') + ' · ' + inc.length + ' записей'],
+    ['Потрачено', fmt(out), 'сом · ' + exp.length + ' расходов'],
+    ['Разница', (kgs - out < 0 ? '−' : '') + fmt(Math.abs(kgs - out)), 'сом: поступило минус потрачено'],
+    ['Нестыковок', String(bad), bad ? 'подробно ниже и во вкладке «Нестыковки»' : 'всё сходится']].forEach(([l, v, sub], i) => {
+    const st = document.createElement('div'); st.className = 'stat';
+    const a = document.createElement('div'); a.className = 'l'; a.textContent = l;
+    const b = document.createElement('div'); b.className = 'v' + (i === 2 && kgs - out < 0 ? ' down' : i === 3 && bad ? ' down' : ''); b.textContent = v;
+    const c = document.createElement('div'); c.className = 's'; c.textContent = sub;
+    st.append(a, b, c); el.append(st);
+  });
+});
+live('buh-acc', (el) => {
+  if (!buhRows()) { el.textContent = failText(dash.data('buh')); return; }
+  const inc = buhOf('in');
+  buhBars(el, groupSum(inc.filter((r) => r.currency === 'KGS'), (r) => r.account || 'Не указан', (g) => g.n + ' дн.'), 'поступлений', 'В этом месяце поступлений в таблице нет.');
+  const usd = d3.sum(inc.filter((r) => r.currency === 'USD'), (r) => +r.amount);
+  if (usd) { const p = document.createElement('p'); p.className = 'sub'; p.textContent = 'Плюс наличными в долларах: ' + fmt(usd) + ' $ (в сумму выше не входят).'; el.append(p); }
+});
+live('buh-cat', (el) => {
+  if (!buhRows()) { el.textContent = failText(dash.data('buh')); return; }
+  buhBars(el, groupSum(buhOf('out'), (r) => catName(r.category), (g) => g.n + ' шт.'), 'расходов', 'В этом месяце расходов в таблице нет.');
+});
+live('buh-src', (el) => {
+  if (!buhRows()) { el.textContent = failText(dash.data('buh')); return; }
+  buhBars(el, groupSum(buhOf('out'), (r) => capFirst(r.account), (g) => g.n + ' шт.'), 'расходов', 'В этом месяце расходов в таблице нет.');
+});
+live('buh-days', (tb) => {
+  tb.replaceChildren();
+  if (!buhRows()) return;
+  const inc = buhOf('in');
+  const accs = [...new Set(inc.map((r) => r.account + (r.currency === 'KGS' ? '' : ', ' + r.currency)))];
+  const thead = tb.closest('table').querySelector('thead');
+  const hr = document.createElement('tr'); ['День'].concat(accs, ['Итого, сом']).forEach((h, i) => { const th = document.createElement('th'); th.textContent = h; if (i) th.className = 'num'; hr.append(th); });
+  thead.replaceChildren(hr);
+  const days = [...new Set(inc.map((r) => r.date))].sort();
+  if (!days.length) { const tr = document.createElement('tr'); td(tr, 'В этом месяце поступлений в таблице нет.', 'ok').colSpan = accs.length + 2; tb.append(tr); return; }
+  const tot = accs.map(() => 0); let all = 0;
+  days.forEach((d) => {
+    const tr = document.createElement('tr'); td(tr, isoDM(d) + ', ' + WD[new Date(d + 'T00:00:00Z').getUTCDay()]);
+    let s = 0;
+    accs.forEach((a, i) => {
+      const v = d3.sum(inc.filter((r) => r.date === d && r.account + (r.currency === 'KGS' ? '' : ', ' + r.currency) === a), (r) => +r.amount);
+      td(tr, v, 'num'); tot[i] += v; if (!a.includes(',')) s += v;
+    });
+    td(tr, s, 'num'); all += s; tb.append(tr);
+  });
+  const tr = document.createElement('tr'); tr.className = 'total'; td(tr, 'Итого'); tot.forEach((v) => td(tr, v, 'num')); td(tr, all, 'num'); tb.append(tr);
+});
+live('buh-exp-rows', (tb) => {
+  tb.replaceChildren();
+  if (!buhRows()) return;
+  const exp = buhOf('out').slice().sort((a, b) => ((a.date || '') < (b.date || '') ? -1 : (a.date || '') > (b.date || '') ? 1 : a.block - b.block || a.row_no - b.row_no));
+  if (!exp.length) { const tr = document.createElement('tr'); td(tr, 'В этом месяце расходов в таблице нет.', 'ok').colSpan = 6; tb.append(tr); applySearch(tb); return; }
+  exp.forEach((r) => {
+    const tr = document.createElement('tr');
+    td(tr, r.date ? isoDM(r.date) + ', ' + WD[new Date(r.date + 'T00:00:00Z').getUTCDay()] : (r.date_raw || '—'));
+    td(tr, r.counterparty || '—'); td(tr, catName(r.category)); td(tr, r.account || '—');
+    td(tr, fmt(r.amount), 'txtnum'); td(tr, r.note || '');
+    tb.append(tr);
+  });
+  const tr = document.createElement('tr'); tr.className = 'total'; td(tr, 'Итого'); td(tr, ''); td(tr, ''); td(tr, ''); td(tr, fmt(d3.sum(exp, (r) => +r.amount)), 'txtnum'); td(tr, '');
+  tb.append(tr);
+  applySearch(tb);
+});
+live('buh-anom', (el) => {
+  el.replaceChildren();
+  const an = dash.data('buhanom');
+  if (an.status !== 'ok') return;
+  const m = buhSel(), l = an.data.filter((x) => x.date && x.date.slice(0, 7) === m).sort((a, b) => (a.date < b.date ? -1 : 1));
+  if (!l.length) { const p = document.createElement('p'); p.className = 'empty-msg'; p.textContent = 'За этот месяц расхождений не найдено.'; el.append(p); return; }
+  const tbl = document.createElement('table'); tbl.className = 'cards-m';
+  tbl.innerHTML = '<thead><tr><th>День</th><th>Что</th><th>Уровень</th><th class="num">Сумма</th><th>Подробно</th></tr></thead>';
+  const tb = document.createElement('tbody');
+  l.forEach((x) => {
+    const tr = document.createElement('tr');
+    td(tr, x.key === 'месяц' ? 'месяц' : x.day); td(tr, x.type);
+    const [lt, lc] = LEVEL[x.level] || LEVEL.check; const pl = document.createElement('span'); pl.className = 'pill ' + lc; pl.textContent = lt; tdNode(tr, pl);
+    td(tr, x.amount == null ? '' : fmt(x.amount), 'txtnum'); td(tr, x.text);
+    tb.append(tr);
+  });
+  tbl.append(tb);
+  const sc = document.createElement('div'); sc.className = 'scroll'; sc.append(tbl); el.append(sc);
+});
+
+const SECTIONS = [['overview', 'Обзор'], ['anom', 'Нестыковки (и сверка смен)'], ['income', 'Поступления'], ['expenses', 'Расходы'], ['avans', 'Авансы и выдачи'], ['buh', 'Бухгалтерия (таблица бухгалтера)'],
   ['week', 'Аналитика: неделя'], ['analytics', 'Аналитика: прогноз и кассиры'], ['rooms', 'Номера'],
   ['tabel', 'Персонал: всё (табель, зарплата, штатное)'], ['tabel_cal', 'Персонал: только календарь смен'],
   ['tabel_past', 'Персонал: менять прошедшие смены (уже заполненные)']];
@@ -2344,6 +2497,6 @@ dash.draw('cashier-rows', (tb) => {
     if (orig && !window.kxIosHooked) { window.kxIosHooked = true; window.kxRerender = () => { orig(); document.querySelectorAll('.kx select.ios-native').forEach((s) => s.dispatchEvent(new Event('kx-sync'))); }; }
     sel.addEventListener('kx-sync', sync);
   };
-  attach('day-pick', 'day'); attach('rooms-pick', 'day'); attach('tabel-pick', 'month'); attach('pr-pick', 'month');
+  attach('day-pick', 'day'); attach('rooms-pick', 'day'); attach('tabel-pick', 'month'); attach('pr-pick', 'month'); attach('buh-pick', 'month');
   dash.onData(() => document.querySelectorAll('.kx select.ios-native').forEach((s) => s.dispatchEvent(new Event('kx-sync'))));
 }

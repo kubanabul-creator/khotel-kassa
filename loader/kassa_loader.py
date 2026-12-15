@@ -547,6 +547,25 @@ def main():
         if args.tabel_import:
             load_tabel(db, sa, now)
         load_hr(db, sa, now, args.staff_import)
+        load_buh(db, sa, now)
+
+
+def load_buh(db, sa, now):
+    """Таблица бухгалтера «Расходы и Доходы» (каждый час). Ошибка здесь не мешает загрузке кассы."""
+    import buh
+    sid = os.environ.get("BUH_SHEET_ID", "").strip() or buh.DEFAULT_BUH_ID
+    try:
+        rows = buh.parse(buh.fetch(google_session(sa, False), sid))
+        for x in rows:
+            x["loaded_at"] = now
+        db.upsert("buh_ops", rows, "id")
+        keep = {x["id"] for x in rows}
+        stale = [x for x in db.ids("buh_ops", "id") if x not in keep]
+        db.delete_in("buh_ops", "id", stale)
+        print("Бухгалтерия: расходов %d, поступлений %d, удалено устаревших %d." % (
+            sum(x["kind"] == "out" for x in rows), sum(x["kind"] == "in" for x in rows), len(stale)))
+    except Exception as e:  # noqa: BLE001
+        print("Таблицу бухгалтера загрузить не удалось: %s" % e, file=sys.stderr)
 
 
 def load_hr(db, sa, now, staff_import=False):

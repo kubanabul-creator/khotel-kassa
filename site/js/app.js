@@ -129,6 +129,11 @@
 
   const loadData = async () => {
     const C = window.kxCan || {};
+    // Таблица бухгалтера: отдельный доступ «buh»
+    if (C.buh) {
+      dash.setBaseStatus('buh', 'loading');
+      fetchAll('buh_ops', ['id']).then((r) => { dash.setBase('buh', r); dash.refresh(); }, (e) => { console.error(e); dash.setBaseStatus('buh', 'error'); dash.refresh(); });
+    } else dash.setBase('buh', []);
     if (!C.cash) {
       // Без кассы: только разрешённые разделы, остальное — пустое
       ['shifts', 'ops', 'astatus'].forEach((k) => dash.setBase(k, []));
@@ -199,11 +204,11 @@
     current = session.user.id;
     window.kxRole = data[0].role || 'custom';
     window.kxRoleName = data[0].role_name || '';
-    const ALL = ['overview', 'rooms', 'anom', 'income', 'expenses', 'avans', 'tabel', 'week', 'analytics'];
+    const ALL = ['overview', 'rooms', 'anom', 'income', 'expenses', 'avans', 'buh', 'tabel', 'week', 'analytics'];
     window.kxPerms = window.kxRole === 'owner' ? ALL.concat('tabel_past', 'audit', 'access', 'limits') : (data[0].perms || []);
     const P = window.kxPerms, has = (...x) => x.some((k) => P.includes(k));
     window.kxCan = {cash: has('overview', 'income', 'expenses', 'avans', 'week', 'analytics', 'anom'), rooms: has('rooms', 'overview', 'anom'),
-      anom: has('anom'), tabel: has('tabel'), tabelCal: has('tabel', 'tabel_cal'), past: has('tabel_past')};
+      anom: has('anom'), tabel: has('tabel'), tabelCal: has('tabel', 'tabel_cal'), past: has('tabel_past'), buh: has('buh')};
     $('app').dataset.role = window.kxRole;
     $('app').dataset.tcal = window.kxCan.tabelCal && !window.kxCan.tabel ? '1' : '';
     $('app').dataset.past = window.kxCan.past ? '1' : '';

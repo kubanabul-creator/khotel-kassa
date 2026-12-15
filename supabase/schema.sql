@@ -376,3 +376,19 @@ alter table public.payroll add column if not exists turnover numeric;   -- об�
 -- kitchen, tech, other; пустой список = все отделы. private.dept_of(position) — то же правило, что
 -- window.kxDept. private.my_depts()/dept_ok() фильтруют строки timesheet в политиках чтения и записи и в
 -- tabel_set_day. Ресепшен: reception+bell, housekeeping: hk. my_access() возвращает depts.
+
+-- Таблица бухгалтера «Расходы и Доходы» (Google-таблица, загрузчик читает каждый час: loader/buh.py)
+create table if not exists public.buh_ops (
+  id text primary key,            -- out|блок|строка, in|строка|колонка, total|строка|колонка
+  kind text not null check (kind in ('in','out','total')),
+  block smallint, row_no smallint,
+  date date, date_raw text, month text,
+  amount numeric not null, currency text not null default 'KGS',
+  account text,                   -- для расходов — «Источник», для поступлений — счёт (Наличные, Оптима, Бакай…)
+  counterparty text, category text, note text,
+  loaded_at timestamptz default now()
+);
+alter table public.buh_ops enable row level security;
+create policy "perm read" on public.buh_ops for select to authenticated using ((select private.has_perm(array['buh'])));
+grant select on public.buh_ops to authenticated;
+-- Право «buh» (вкладка «Бухгалтерия») выдаётся в «Доступах»; у роли «Бухгалтер» оно есть по умолчанию.
