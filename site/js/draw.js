@@ -2050,7 +2050,7 @@ const showCreds = (title, text) => {
   const cl = document.createElement('button'); cl.type = 'button'; cl.className = 'btn'; cl.textContent = 'Закрыть';
   cl.onclick = () => { d.close(); d.remove(); };
   act.append(cp, cl); d.append(h, ta, hint, act);
-  (document.getElementById('app') || document.body).append(d); d.showModal();
+  (document.getElementById('app') || document.body).append(d); d.showModal(); ta.style.height = ta.scrollHeight + 2 + 'px';
 };
 // Новый сотрудник: имя, логин, пароль, роль
 let accNewOpen = false;
