@@ -1000,7 +1000,9 @@ const deptRow = (tb, name, n, cols) => {
   const tr = document.createElement('tr'); tr.className = 'dept';
   const c = document.createElement('td'); c.colSpan = cols;
   const b = document.createElement('b'); b.textContent = name; const sm = document.createElement('small'); sm.textContent = ' · ' + n + ' чел.';
-  c.append(b, sm); tr.append(c); tb.append(tr);
+  // название и счётчик в одной обёртке: она прилипает к левому краю целиком, иначе при прокрутке вбок они наезжают друг на друга
+  const w = document.createElement('span'); w.className = 'dn'; w.append(b, sm);
+  c.append(w); tr.append(c); tb.append(tr);
 };
 const withDepts = (rows, cols, tb, each) => {
   let cur = null;
