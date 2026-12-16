@@ -584,3 +584,10 @@ html,body{margin:0;padding:0}
 
 /* Вкладка «Бухгалтерия»: выбор месяца в шапке карточки не растягивается по высоте на телефоне */
 .kx #tab-buh .card-h > .pick{flex:0 0 auto}
+
+/* Окно «данные для входа» */
+.kx-creds{border:1px solid var(--line);border-radius:16px;background:var(--panel);color:var(--ink);padding:20px;width:min(420px,calc(100vw - 32px))}
+.kx-creds::backdrop{background:rgba(10,14,30,.45)}
+.kx-creds h3{margin:0 0 10px;font-size:17px}
+.kx-creds textarea{width:100%;box-sizing:border-box;font:14px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--soft);color:var(--ink);resize:none}
+.kx-creds .sub{margin:10px 0 14px;font-size:12.5px}

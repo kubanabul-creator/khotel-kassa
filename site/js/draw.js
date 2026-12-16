@@ -2006,15 +2006,18 @@ const accRender = () => {
     if (u.email.endsWith('@kassa.khotel')) {
       const pw = document.createElement('button'); pw.type = 'button'; pw.className = 'btn sm'; pw.textContent = 'Сменить пароль';
       pw.onclick = () => openPop(pw, 'Новый пароль для «' + (u.note || whoLogin(u.email)) + '»', (pp) => {
-        const l = document.createElement('div'); l.className = 'pl'; l.textContent = 'Не короче 8 символов. Сообщите его сотруднику лично.'; pp.append(l);
-        const inp = popInput(pp, {type: 'password', ok: 'Сменить'}, async (v) => {
+        const l = document.createElement('div'); l.className = 'pl'; l.textContent = 'Не короче 8 символов. После смены откроется окно с данными для отправки.'; pp.append(l);
+        const inp = popInput(pp, {type: 'text', ok: 'Сменить'}, async (v) => {
           if (v.length < 8) { alert('Пароль должен быть не короче 8 символов.'); return; }
           closePop();
-          try { await window.kxAccess.call({action: 'password', login: whoLogin(u.email), password: v}); alert('Пароль сменён.'); } catch (e) { fail(e); }
+          try { await window.kxAccess.call({action: 'password', login: whoLogin(u.email), password: v}); showCreds('Пароль сменён', credsText(u.note, whoLogin(u.email), v)); } catch (e) { fail(e); }
         });
         inp.autocomplete = 'new-password';
       });
-      act.append(pw);
+      const cpb = document.createElement('button'); cpb.type = 'button'; cpb.className = 'btn sm'; cpb.textContent = 'Скопировать вход';
+      cpb.title = 'Ссылка и логин одним текстом. Пароль не хранится в открытом виде: чтобы отправить его, нажмите «Сменить пароль»';
+      cpb.onclick = async () => { const ok = await copyText(credsText(u.note, whoLogin(u.email), '')); cpb.textContent = ok ? 'Скопировано ✓' : 'Не скопировалось'; setTimeout(() => { cpb.textContent = 'Скопировать вход'; }, 2000); };
+      act.append(cpb, pw);
     }
     const del = document.createElement('button'); del.type = 'button'; del.className = 'link danger'; del.textContent = 'Закрыть доступ';
     del.onclick = async () => {
@@ -2024,6 +2027,30 @@ const accRender = () => {
     act.append(del); card.append(act);
     box.append(card);
   });
+};
+// Данные для входа одним текстом: владелец копирует и отправляет сотруднику
+const siteLink = () => location.origin + location.pathname;
+const credsText = (name, login, password) => ['K Hotel — отчёт' + (name ? ' для: ' + name : ''), 'Ссылка: ' + siteLink(), 'Логин: ' + login,
+  ['Пароль', password || 'тот, что вам выдали (если забыли — попросите владельца сменить)'].join(': ')].join('\n');
+const copyText = async (text) => {
+  try { await navigator.clipboard.writeText(text); return true; } catch (e) {
+    const t = document.createElement('textarea'); t.value = text; document.body.append(t); t.select();
+    let ok = false; try { ok = document.execCommand('copy'); } catch (er) {} t.remove(); return ok;
+  }
+};
+// Окно с готовым текстом и кнопкой «Скопировать»
+const showCreds = (title, text) => {
+  const d = document.createElement('dialog'); d.className = 'kx-creds';
+  const h = document.createElement('h3'); h.textContent = title;
+  const ta = document.createElement('textarea'); ta.readOnly = true; ta.value = text; ta.rows = text.split('\n').length;
+  const hint = document.createElement('p'); hint.className = 'sub'; hint.textContent = 'Скопируйте и отправьте сотруднику. Пароль хранится только в зашифрованном виде: после закрытия окна его будет не увидеть, только сменить.';
+  const act = document.createElement('div'); act.className = 'acc-act';
+  const cp = document.createElement('button'); cp.type = 'button'; cp.className = 'btn primary'; cp.textContent = 'Скопировать';
+  cp.onclick = async () => { const ok = await copyText(text); cp.textContent = ok ? 'Скопировано ✓' : 'Выделите текст и скопируйте'; if (!ok) ta.select(); };
+  const cl = document.createElement('button'); cl.type = 'button'; cl.className = 'btn'; cl.textContent = 'Закрыть';
+  cl.onclick = () => { d.close(); d.remove(); };
+  act.append(cp, cl); d.append(h, ta, hint, act);
+  (document.getElementById('app') || document.body).append(d); d.showModal();
 };
 // Новый сотрудник: имя, логин, пароль, роль
 let accNewOpen = false;
@@ -2042,7 +2069,7 @@ const accNewCard = () => {
   const nm = field('Имя и должность', inp('text', 'например, Айгуль, старшая горничная'));
   const lg = field('Логин для входа', inp('text', 'например, aigul'), 'Латинские буквы и цифры, 3–32 символа');
   lg.autocapitalize = 'none'; lg.spellcheck = false;
-  const pw = field('Пароль', inp('password', 'не короче 8 символов'), 'Пароль хранится только в зашифрованном виде; сообщите его сотруднику лично');
+  const pw = field('Пароль', inp('text', 'не короче 8 символов'), 'Пароль виден, пока вы его вводите. После создания откроется окно: ссылка, логин и пароль одним текстом для отправки сотруднику');
   pw.autocomplete = 'new-password'; pw.minLength = 8;
   const sel = document.createElement('select'); sel.className = 'acc-sel';
   accRoles.forEach((r, i) => { const o = document.createElement('option'); o.value = r.key; o.textContent = roleCur(r).name; if (r.key === 'reception' || (!accRoles.some((x) => x.key === 'reception') && i === 0)) o.selected = true; sel.append(o); });
@@ -2060,10 +2087,11 @@ const accNewCard = () => {
     if (pw.value.length < 8) { alert('Пароль должен быть не короче 8 символов.'); return; }
     ok.disabled = true; ok.textContent = 'Создаём…';
     try {
-      await window.kxAccess.call({action: 'create', login, password: pw.value, note: nm.value.trim(), role: sel.value});
+      const pass = pw.value;
+      await window.kxAccess.call({action: 'create', login, password: pass, note: nm.value.trim(), role: sel.value});
       pw.value = ''; accNewOpen = false;
       await accLoad();
-      alert('Готово. Логин «' + login + '» создан. Сотрудник входит на сайт с этим логином и паролем.');
+      showCreds('Логин «' + login + '» создан', credsText(nm.value.trim(), login, pass));
     } catch (err) { fail(err); ok.disabled = false; ok.textContent = 'Создать'; }
   };
   card.append(f);

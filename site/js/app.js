@@ -195,6 +195,12 @@
     if (current === session.user.id) return;
     const {data: me, error} = await sb.rpc('my_access');
     const data = me ? [me] : null;
+    // нет связи с базой — не выкидываем из входа, а просим обновить страницу
+    if (error && !error.code) {
+      show('auth');
+      msg('Нет связи с сервером. Проверьте интернет и обновите страницу.', 'err');
+      return;
+    }
     if (error || !data || !data.length) {
       await sb.auth.signOut();
       show('auth');
