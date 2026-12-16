@@ -15,7 +15,7 @@ applyTheme(saved, false);
 document.querySelectorAll('.kx .seg button[data-theme]').forEach((b) => b.addEventListener('click', () => applyTheme(b.dataset.theme, true)));
 
 // Вкладки
-const TABS = ['overview', 'rooms', 'anom', 'income', 'expenses', 'avans', 'buh', 'tabel', 'week', 'analytics', 'audit', 'access', 'limits'];
+const TABS = ['overview', 'rooms', 'anom', 'income', 'expenses', 'avans', 'buh', 'tabel', 'mail', 'week', 'analytics', 'audit', 'access', 'limits'];
 let current = 'overview';
 const PERMS = window.kxPerms || [];
 const ALLOWED = TABS.filter((t) => PERMS.includes(t) || (t === 'tabel' && PERMS.includes('tabel_cal'))
@@ -51,11 +51,11 @@ const showTab = (id) => {
     });
   }
   document.querySelectorAll('.kx section.tab').forEach((s) => { s.hidden = s.id !== 'tab-' + id; });
-  document.querySelectorAll('.kx .period-only').forEach((e) => { e.hidden = ['week', 'rooms', 'tabel', 'buh', 'audit', 'access', 'limits'].includes(id); });
+  document.querySelectorAll('.kx .period-only').forEach((e) => { e.hidden = ['week', 'rooms', 'tabel', 'buh', 'mail', 'audit', 'access', 'limits'].includes(id); });
   document.querySelectorAll('.kx .week-only').forEach((e) => { e.hidden = id !== 'week'; });
-  document.querySelectorAll('.kx .head .print-btn').forEach((e) => { e.hidden = ['rooms', 'anom', 'tabel', 'buh', 'audit', 'access', 'limits'].includes(id); });
+  document.querySelectorAll('.kx .head .print-btn').forEach((e) => { e.hidden = ['rooms', 'anom', 'tabel', 'buh', 'mail', 'audit', 'access', 'limits'].includes(id); });
   dash.setLink('tab-' + id);
-  const H1 = {overview: 'Обзор', rooms: 'Номера', anom: 'Нестыковки', income: 'Поступления', expenses: 'Расходы', avans: 'Авансы и выдачи', buh: 'Бухгалтерия', tabel: 'Персонал', week: 'Аналитика', analytics: 'Аналитика', access: 'Доступы', audit: 'Журнал изменений', limits: 'Пороги и лимиты'};
+  const H1 = {overview: 'Обзор', rooms: 'Номера', anom: 'Нестыковки', income: 'Поступления', expenses: 'Расходы', avans: 'Авансы и выдачи', buh: 'Бухгалтерия', tabel: 'Персонал', mail: 'Почта отеля', week: 'Аналитика', analytics: 'Аналитика', access: 'Доступы', audit: 'Журнал изменений', limits: 'Пороги и лимиты'};
   const h1 = document.querySelector('#app .head h1'); if (h1) h1.textContent = H1[id] || 'Движение денег';
   const tb = document.querySelector('.kx .tabs [data-tab="' + menuId + '"]'), mc = document.getElementById('menu-cur');
   if (tb && mc) { const c = tb.cloneNode(true); c.querySelectorAll('.tbadge').forEach((x) => x.remove()); mc.textContent = c.textContent.trim(); }
@@ -1738,6 +1738,104 @@ if (prX) prX.onclick = () => {
   window.kxDownload(window.kxXlsx([{name: 'Ведомость ' + m, rows: data, widths: [28, 16, 12, 8, 10, 12, 10, 10, 12, 12, 40]}]), 'Ведомость ЗП K Hotel ' + monLabel(m) + '.xlsx');
 };
 
+{
+// Почта отеля (только владелец): сводка скрипта mail/digest.gs из ящика khotel.bishkek@gmail.com
+const mailAll = () => { const d = dash.data('mail'); return d.status === 'ok' ? d.data : null; };
+const mailOf = (k) => (mailAll() || []).filter((r) => r.kind === k).map((r) => r.data || {});
+const dShort = (iso) => { if (!iso) return ''; const d = new Date(iso), p = (n) => String(n).padStart(2, '0'); return p(d.getDate()) + '.' + p(d.getMonth() + 1) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes()); };
+const ago = (iso) => { const h = Math.floor((Date.now() - new Date(iso)) / 3600e3); return h < 1 ? 'меньше часа' : h < 48 ? h + ' ч' : Math.floor(h / 24) + ' дн'; };
+const MST = {'ждёт ответа': 'bad', 'ответили': 'ok', 'ответ на площадке': 'warn'};
+let mailFilter = 'ждёт ответа';
+live('mail-status', (el) => {
+  const d = dash.data('mail');
+  if (d.status !== 'ok') { el.textContent = d.status === 'error' ? 'Не удалось загрузить почту.' : 'Загрузка…'; return; }
+  const m = mailOf('meta')[0];
+  el.textContent = m ? 'Обновлено ' + dShort(m.updated_at) + ', переписок за ' + (m.days || 14) + ' дней: ' + (m.threads || 0) + '. Почта читается только на чтение, отель ничего не отправляет. Видите только вы.'
+    : 'Скрипт в почте отеля ещё не подключён: данных пока нет.';
+});
+live('mail-badge', (el) => { const n = mailOf('wait').filter((w) => w.status === 'ждёт ответа').length + mailOf('sus').length; el.hidden = !n; el.textContent = n > 99 ? '99+' : String(n); el.classList.toggle('bad', mailOf('sus').length > 0); });
+live('mail-kpis', (el) => {
+  el.replaceChildren();
+  if (!mailAll()) { el.textContent = failText(dash.data('mail')); return; }
+  const sums = mailOf('sum'), m = mailOf('meta')[0] || {};
+  const tot = (p, k) => sums.filter((s) => s.period === p).reduce((a, s) => a + (+s[k] || 0), 0);
+  const wait = mailOf('wait'), sus = mailOf('sus');
+  const open = wait.filter((w) => w.status === 'ждёт ответа');
+  const oldest = open.reduce((a, w) => (!a || w.since < a ? w.since : a), null);
+  [['green', 'Новые брони', fmt(tot('24h', 'new')), 'за 24 ч · за 7 дн ' + fmt(tot('7d', 'new'))],
+   ['orange', 'Отмены', fmt(tot('24h', 'cancel')), 'за 24 ч · за 7 дн ' + fmt(tot('7d', 'cancel'))],
+   ['sky', 'Изменения', fmt(tot('24h', 'modify')), 'за 24 ч · за 7 дн ' + fmt(tot('7d', 'modify'))],
+   [open.length ? 'orange' : 'green', 'Ждут ответа', fmt(open.length), oldest ? 'самое старое ждёт ' + ago(oldest) : 'всё отвечено'],
+   [sus.length ? 'red' : 'green', 'Подозрительные', fmt(sus.length), sus.length ? 'проверьте до ответа' : 'не найдено'],
+   ['violet', 'Рекламные рассылки', fmt(m.promo_24h || 0), 'за 24 ч · за 7 дн ' + fmt(m.promo_7d || 0) + ', не показываются']].forEach(([color, lb, v, sub]) => {
+    const k = document.createElement('div'); k.className = 'kpi rk';
+    const c = document.createElement('span'); c.className = 'ic ' + color;
+    c.innerHTML = '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M3.5 6.5 12 13l8.5-6.5"/></svg>';
+    const b = document.createElement('div');
+    const a1 = document.createElement('div'); a1.className = 'l'; a1.textContent = lb;
+    const a2 = document.createElement('div'); a2.className = 'v'; a2.textContent = v;
+    const a3 = document.createElement('div'); a3.className = 's'; a3.textContent = sub;
+    b.append(a1, a2, a3); k.append(c, b); el.append(k);
+  });
+});
+live('mail-sum', (tb) => {
+  tb.replaceChildren();
+  if (!mailAll()) return;
+  const by = new Map();
+  mailOf('sum').forEach((s) => { const r = by.get(s.channel) || {}; r[s.period] = s; by.set(s.channel, r); });
+  if (!by.size) { const tr = document.createElement('tr'); td(tr, 'За 7 дней писем о бронях не было.', 'ok').colSpan = 7; tb.append(tr); return; }
+  [...by.entries()].sort((a, b) => ((b[1]['7d'] || {}).new || 0) - ((a[1]['7d'] || {}).new || 0)).forEach(([ch, r]) => {
+    const tr = document.createElement('tr'); td(tr, ch, 'lbl');
+    ['24h', '7d'].forEach((p) => ['new', 'cancel', 'modify'].forEach((k) => td(tr, (r[p] || {})[k] || 0, 'num')));
+    tb.append(tr);
+  });
+});
+live('mail-filter', (el) => {
+  el.replaceChildren();
+  const w = mailOf('wait');
+  ['ждёт ответа', 'ответ на площадке', 'ответили', 'Все'].forEach((g) => {
+    const n = g === 'Все' ? w.length : w.filter((x) => x.status === g).length;
+    const b = document.createElement('button'); b.type = 'button'; b.textContent = (g === 'Все' ? g : g[0].toUpperCase() + g.slice(1)) + ' ' + n;
+    b.setAttribute('aria-pressed', String(g === mailFilter));
+    b.onclick = () => { mailFilter = g; window.kxRerender(); };
+    el.append(b);
+  });
+});
+const who = (name, addr) => { const s = document.createElement('div'); const b = document.createElement('b'); b.textContent = name || addr || '—'; s.append(b);
+  if (name && addr) { const sm = document.createElement('small'); sm.className = 'mail-addr'; sm.textContent = addr; s.append(sm); } return s; };
+live('mail-wait', (tb) => {
+  tb.replaceChildren();
+  if (!mailAll()) return;
+  const order = {'ждёт ответа': 0, 'ответ на площадке': 1, 'ответили': 2};
+  const l = mailOf('wait').filter((w) => mailFilter === 'Все' || w.status === mailFilter)
+    .sort((a, b) => (order[a.status] - order[b.status]) || (a.status === 'ответили' ? (a.since < b.since ? 1 : -1) : (a.since < b.since ? -1 : 1)));
+  if (!l.length) { const tr = document.createElement('tr'); td(tr, mailFilter === 'ждёт ответа' ? 'Все письма отвечены.' : 'Писем с таким статусом нет.', 'ok').colSpan = 5; tb.append(tr); return; }
+  l.forEach((w) => {
+    const tr = document.createElement('tr'); if (w.suspicious) tr.className = 'mail-red';
+    const p = document.createElement('span'); p.className = 'pill ' + (MST[w.status] || 'info'); p.textContent = w.status + (w.status === 'ответили' && w.replied_at ? ' ' + dShort(w.replied_at) : '');
+    tdNode(tr, p).dataset.l = 'Статус';
+    const c1 = td(tr, dShort(w.since) + (w.status === 'ждёт ответа' ? ' · ждёт ' + ago(w.since) : '')); c1.dataset.l = 'С какого числа';
+    tdNode(tr, who(w.from_name, w.from_addr)).dataset.l = 'От кого';
+    td(tr, w.category + (w.channel ? ' · ' + w.channel : '') + (w.suspicious ? ' · подозрительное' : '')).dataset.l = 'Что это';
+    const g = td(tr, w.gist || ''); g.classList.add('atext'); g.dataset.l = 'Суть';
+    tb.append(tr);
+  });
+});
+live('mail-sus', (tb) => {
+  tb.replaceChildren();
+  if (!mailAll()) return;
+  const l = mailOf('sus').sort((a, b) => (a.at < b.at ? 1 : -1));
+  if (!l.length) { const tr = document.createElement('tr'); td(tr, 'Подозрительных писем за 7 дней не найдено.', 'ok').colSpan = 4; tb.append(tr); return; }
+  l.forEach((s) => {
+    const tr = document.createElement('tr'); tr.className = 'mail-red';
+    td(tr, dShort(s.at)).dataset.l = 'Когда';
+    tdNode(tr, who(s.from_name, s.from_addr)).dataset.l = 'От кого';
+    td(tr, (s.reasons || []).join('; ')).dataset.l = 'Почему';
+    const g = td(tr, s.gist || ''); g.classList.add('atext'); g.dataset.l = 'Суть';
+    tb.append(tr);
+  });
+});
+}
 // «Персонал»: подразделы
 let tabelSubCur = 'cal';
 try { tabelSubCur = localStorage.getItem('kx-tabel-sub') || 'cal'; } catch (e) {}

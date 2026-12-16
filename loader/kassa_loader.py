@@ -548,6 +548,7 @@ def main():
             load_tabel(db, sa, now)
         load_hr(db, sa, now, args.staff_import)
         load_buh(db, sa, now)
+        load_mail(db, sa, now)
 
 
 def load_buh(db, sa, now):
@@ -566,6 +567,29 @@ def load_buh(db, sa, now):
             sum(x["kind"] == "out" for x in rows), sum(x["kind"] == "in" for x in rows), len(stale)))
     except Exception as e:  # noqa: BLE001
         print("Таблицу бухгалтера загрузить не удалось: %s" % e, file=sys.stderr)
+
+
+def load_mail(db, sa, now):
+    """Почта отеля (только если задан MAIL_SHEET_ID). Ошибка здесь не мешает загрузке кассы."""
+    sid = os.environ.get("MAIL_SHEET_ID", "").strip()
+    if not sid:
+        return
+    import hotelmail
+    try:
+        rows = hotelmail.parse(hotelmail.fetch(google_session(sa, False), sid))
+        if not any(x["kind"] == "meta" for x in rows):
+            raise ValueError("в листе digest нет строки meta: скрипт в почте ещё не запускался")
+        for x in rows:
+            x["loaded_at"] = now
+        db.upsert("mail_digest", rows, "id")
+        keep = {x["id"] for x in rows}
+        stale = [x for x in db.ids("mail_digest", "id") if x not in keep]
+        db.delete_in("mail_digest", "id", stale)
+        print("Почта отеля: ждут ответа %d, подозрительных %d, удалено устаревших %d." % (
+            sum(x["kind"] == "wait" and x["data"].get("status") == "ждёт ответа" for x in rows),
+            sum(x["kind"] == "sus" for x in rows), len(stale)))
+    except Exception as e:  # noqa: BLE001
+        print("Почту отеля загрузить не удалось: %s" % e, file=sys.stderr)
 
 
 def load_hr(db, sa, now, staff_import=False):
