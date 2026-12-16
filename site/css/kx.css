@@ -518,6 +518,9 @@ html,body{margin:0;padding:0}
 .kx tr.dept td small{color:var(--muted)}
 .kx .tcal tr.dept td{border-radius:8px;padding:6px 10px}
 .kx tr.dept td > .dn{position:sticky;left:10px;display:inline-block;white-space:nowrap}
+.kx tr.dept.fired td{background:color-mix(in srgb,var(--muted) 10%,var(--panel))!important}
+.kx tr.dept.fired td b{color:var(--muted)}
+.kx tr.dept.fired .link{font-size:13px;padding:0 0 0 6px}
 .kx[data-tcal="1"] #tabel-add-all{display:none!important}
 /* Даты календаря смен — как в «Календаре» iPhone: день недели сверху, число в кружке, сегодня — красный круг */
 .kx .tcal th.cd{min-width:32px;padding:2px 0 6px;font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','Plus Jakarta Sans',system-ui,sans-serif}

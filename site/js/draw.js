@@ -1013,6 +1013,31 @@ const withDepts = (rows, cols, tb, each) => {
     each(r);
   });
 };
+// Уволенные: если первый день «уволен(а)» уже наступил, человек уходит из своего отдела вниз, в свёрнутую строку.
+// В итогах, ведомости и выгрузке в Excel он остаётся.
+let showFired = false;
+const firedSince = (r, m) => {
+  for (let i = 1; i <= (r.ndays || 31); i++) if (window.kxCell((r.days || {})[String(i)]).kind === 'fired') return m + '-' + String(i).padStart(2, '0');
+  return null;
+};
+const splitFired = (rows, m) => {
+  const today = window.kxToday(), act = [], gone = [];
+  rows.forEach((r) => { const f = firedSince(r, m); (f && f <= today ? gone : act).push(r); });
+  return [act, gone];
+};
+const firedRows = (tb, gone, cols, each) => {
+  if (!gone.length) return;
+  const tr = document.createElement('tr'); tr.className = 'dept fired';
+  const c = document.createElement('td'); c.colSpan = cols;
+  const b = document.createElement('b'); b.textContent = 'Уволенные';
+  const sm = document.createElement('small'); sm.textContent = ' · ' + gone.length + ' чел. ';
+  const btn = document.createElement('button'); btn.type = 'button'; btn.className = 'link'; btn.textContent = showFired ? 'скрыть' : 'показать';
+  btn.onclick = () => { showFired = !showFired; window.kxRerender(); };
+  sm.append(btn);
+  const w = document.createElement('span'); w.className = 'dn'; w.append(b, sm);
+  c.append(w); tr.append(c); tb.append(tr);
+  if (showFired) gone.forEach(each);
+};
 
 live('tabel-title', (el) => {
   const ms = tabMonths(), m = tabSel();
@@ -1158,7 +1183,9 @@ live('tabel-rows', (tb) => {
   if (payAll) { const n = rows.filter((r) => paySel.has(payKey(r))).length; payAll.checked = !!rows.length && n === rows.length; payAll.indeterminate = n > 0 && n < rows.length; }
   if (!rows.length) { const tr = document.createElement('tr'); td(tr, 'В табеле за этот месяц пока нет строк.', 'ok').colSpan = 13; tb.append(tr); return; }
   const tot = {done: 0, done_shifts: 0, work: 0, shifts: 0, hours: 0, off: 0, train: 0, cash_shifts: 0, advance: 0, cash_adv: 0};
-  withDepts(rows, 13, tb, (r) => {
+  rows.forEach((r) => { const l = lk.get(r.id) || {cash_shifts: 0, cash_adv: 0}; Object.keys(tot).forEach((k) => { tot[k] += +(k === 'cash_shifts' || k === 'cash_adv' ? l[k] : r[k]) || 0; }); });
+  const [act, gone] = splitFired(rows, tabSel());
+  const each = (r) => {
     const l = lk.get(r.id) || {cash_shifts: 0, cash_adv: 0};
     const tr = document.createElement('tr'); tr.dataset.key = r.id;
     const lab = document.createElement('label'); lab.className = 'chk';
@@ -1172,9 +1199,10 @@ live('tabel-rows', (tb) => {
     td(tr, r.advance, 'num');
     const ca = td(tr, l.cash_adv, 'num'); if (l.cash_adv > (r.advance || 0) + 0.5) { ca.classList.add('down'); ca.title = 'Из кассы выдано больше, чем записано в табеле'; }
     td(tr, [r.note, ...r.marks].filter(Boolean).join('; '));
-    Object.keys(tot).forEach((k) => { tot[k] += +(k === 'cash_shifts' || k === 'cash_adv' ? l[k] : r[k]) || 0; });
     tb.append(tr);
-  });
+  };
+  withDepts(act, 13, tb, each);
+  firedRows(tb, gone, 13, each);
   const tr = document.createElement('tr'); tr.className = 'total';
   td(tr, 'Итого', 'lbl'); td(tr, '');
   ['done', 'done_shifts', 'work', 'shifts', 'hours', 'off', 'train', 'cash_shifts', 'advance', 'cash_adv'].forEach((k) => td(tr, Math.round(tot[k] * 100) / 100, 'num'));
@@ -1197,7 +1225,8 @@ live('tabel-cal', (tbl) => {
   const hs = document.createElement('th'); hs.className = 'num'; hs.textContent = 'Смен'; hr.append(hs);
   th.append(hr); tbl.append(th);
   const tb = document.createElement('tbody');
-  withDepts(rows, n + 2, tb, (r) => {
+  const [act, gone] = splitFired(rows, m);
+  const each = (r) => {
     const tr = document.createElement('tr');
     const c0 = document.createElement('td'); c0.className = 'cn ed'; c0.append(person(r.name)); c0.title = 'Нажмите, чтобы изменить или убрать';
     c0.onclick = () => personMenu(c0, r);
@@ -1217,7 +1246,9 @@ live('tabel-cal', (tbl) => {
     }
     const cs = document.createElement('td'); cs.className = 'num'; cs.textContent = String(r.shifts); tr.append(cs);
     tb.append(tr);
-  });
+  };
+  withDepts(act, n + 2, tb, each);
+  firedRows(tb, gone, n + 2, each);
   tbl.append(tb);
   const thToday = tbl.querySelector('th.td'), sc = tbl.closest('.scroll');
   if (thToday && sc && sc.dataset.scrolledFor !== m) { sc.dataset.scrolledFor = m; requestAnimationFrame(() => { sc.scrollLeft = Math.max(0, thToday.offsetLeft - sc.clientWidth / 2); }); }
