@@ -600,3 +600,60 @@ html,body{margin:0;padding:0}
 .kx table.cards-m tbody tr.mail-red{background:color-mix(in srgb,var(--red) 8%,transparent);border-radius:12px;padding:12px 10px}
 .kx .mail-addr{display:block;color:var(--muted);font-size:11.5px;font-weight:500;overflow-wrap:anywhere}
 .kx .ic.red{background:var(--red)}
+
+/* Бухгалтерия: период, показатели с иконками, отбор, длинные списки */
+.kx h2 .hi{display:inline-grid;place-items:center;width:30px;height:30px;border-radius:9px;margin-right:10px;vertical-align:-8px;color:var(--c);background:color-mix(in srgb,var(--c) 14%,var(--panel))}
+.kx h2 .hi svg.i{width:17px;height:17px}
+.kx .buh-bar{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;margin-bottom:16px}
+.kx .buh-nav{display:flex;align-items:center;gap:6px}
+.kx .btn.ibtn{padding:0;width:40px;height:40px;justify-content:center;border-radius:12px}
+.kx .btn.ibtn svg.i{width:18px;height:18px}
+.kx #buh-mode button{height:34px;padding:0 16px;font-size:14px}
+.kx .rkpis.k4{grid-template-columns:repeat(4,minmax(0,1fr))}
+.kx .rkpis.k4 .kpi .v{font-size:clamp(19px,1.75vw,24px)}
+.kx .rkpis.k4 .kpi .s{min-height:0;white-space:normal;font-weight:500;font-size:12.5px;line-height:1.35}
+.kx .rkpis.k4 .kpi .s.up,.kx .rkpis.k4 .kpi .s.down{font-weight:600}
+.kx .rkpis.k4 .kpi.rk{padding:14px;gap:12px}
+.kx .kpi .v.down{color:var(--red)}
+.kx .kpi.pickable{cursor:pointer}
+.kx .kpi.pickable:hover,.kx .kpi.pickable:focus-visible{outline:2px solid color-mix(in srgb,var(--blue) 45%,transparent);outline-offset:1px}
+.kx .sub.stale{color:var(--orange);font-weight:600}
+.kx .pr.pickable{cursor:pointer;border-radius:14px;padding:6px 8px;margin:-6px -8px}
+.kx .pr.pickable:hover,.kx .pr.pickable:focus-visible{background:var(--soft);outline:0}
+.kx .pr.pickable.on{background:color-mix(in srgb,var(--blue) 10%,var(--panel));box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--blue) 45%,transparent)}
+.kx .tile svg.i{width:20px;height:20px}
+.kx .tagc{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;padding:3px 10px 3px 7px;border-radius:99px;white-space:nowrap;color:var(--c);background:color-mix(in srgb,var(--c) 12%,transparent)}
+.kx .tagc svg.i{width:14px;height:14px}
+.kx td.amt.big{font-weight:800}
+.kx tr.bigrow td:first-child{box-shadow:inset 3px 0 0 var(--orange)}
+.kx .m-amt{display:none}
+.kx tbody.lim tr.more{display:none}
+.kx .buh-more{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;margin-top:14px}
+.kx .buh-more .sub{margin:0}
+.kx .buh-chips{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:-4px 0 12px}
+.kx .buh-chips .sub{margin:0}
+.kx .chipx{font:inherit;font-size:13.5px;font-weight:600;color:var(--blue);background:color-mix(in srgb,var(--blue) 10%,var(--panel));border:1px solid color-mix(in srgb,var(--blue) 35%,transparent);border-radius:99px;padding:5px 12px;cursor:pointer;white-space:pre}
+.kx .chipx:hover{background:color-mix(in srgb,var(--blue) 18%,var(--panel))}
+.kx .ip-d.rng{background:color-mix(in srgb,#0a84ff 16%,transparent)}
+.kx .ip-d.rng.sel{background:#0a84ff}
+@media(max-width:1180px){.kx .rkpis.k4{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:640px){
+.kx .buh-bar{gap:10px}
+.kx #buh-mode{display:grid;grid-template-columns:1fr 1fr 1fr;width:100%}
+.kx #buh-mode button{width:100%;padding:0 6px}
+.kx .buh-nav{width:100%}
+.kx .buh-nav .pick{flex:1 1 auto;min-width:0}
+.kx .buh-nav .ios-btn{min-width:0;width:100%}
+.kx #buh-top .card-tools{justify-content:flex-start;margin-left:0}
+.kx table.cards-m.buh-exp tbody td:first-child{flex-direction:row;justify-content:space-between;align-items:baseline;gap:10px}
+.kx table.cards-m.buh-exp tbody td:first-child span{font-weight:600;font-size:13.5px;color:var(--muted)}
+.kx table.cards-m.buh-exp .m-amt{display:block;font-size:17px;font-weight:800;font-variant-numeric:tabular-nums}
+.kx table.cards-m.buh-exp tbody td.amt{display:none}
+.kx table.cards-m.buh-exp tbody tr.total td.amt{display:flex}
+.kx table.cards-m.buh-exp tbody tr.bigrow{background:color-mix(in srgb,var(--orange) 7%,transparent);border-radius:12px;padding:12px 10px}
+.kx table.cards-m.buh-exp tbody tr.bigrow td:first-child{box-shadow:none!important}
+.kx table.cards-m tbody.lim tr.more{display:none}
+.kx #tab-buh table.cards-m tbody td > .tagc,.kx #tab-buh table.cards-m tbody td > .pill{align-self:flex-start}
+.kx #tab-buh table.cards-m tbody td.wide,.kx #tab-buh table.cards-m tbody td.stcell{grid-column:1/-1}
+}
+@media print{.kx tbody.lim tr.more{display:table-row!important}.kx #buh-days-card[hidden]{display:none!important}}

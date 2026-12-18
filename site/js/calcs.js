@@ -714,7 +714,7 @@ dash.calc('payanom', {
 // Таблица бухгалтера «Расходы и Доходы»: сверка с кассой ресепшена и внутри самой таблицы
 dash.calc('buhanom', {
   title: 'Бухгалтерия: нестыковки',
-  description: 'ИТОГО в листе «Доходы» не равно сумме по дням; наличные у бухгалтера не совпадают с приходом наличных по кассе ресепшена; расход «из кассы» не найден в кассе ресепшена; расход без даты; расход от 5 000 сом без контрагента и примечания; одинаковая запись дважды.',
+  description: 'ИТОГО в листе «Доходы» не равно сумме по дням своего месяца или не заполнено; наличные у бухгалтера не совпадают с приходом наличных по кассе ресепшена; расход «из кассы» не найден в кассе ресепшена; расход без даты; расход от 5 000 сом без контрагента и примечания; одинаковая запись дважды.',
   inputs: ['buh', 'ops'],
   fn: (buh, ops) => {
     const out = [], f0 = (v) => Math.round(+v).toLocaleString('ru-RU').replace(/,/g, ' ');
@@ -722,13 +722,36 @@ dash.calc('buhanom', {
     const sg = (v) => (v > 0 ? '+' : v < 0 ? '−' : '') + f0(Math.abs(v));
     const add = (o) => out.push(Object.assign({group: 'Бухгалтерия', level: 'check', amount: null, who: '', key: ''}, o));
     const inc = buh.filter((r) => r.kind === 'in'), exp = buh.filter((r) => r.kind === 'out');
-    const lastIn = inc.map((r) => r.date).filter(Boolean).sort().pop();
-    // 1. ИТОГО по счёту против суммы строк
-    buh.filter((r) => r.kind === 'total').forEach((t) => {
-      const s = inc.filter((r) => r.account === t.account && r.currency === t.currency).reduce((a, r) => a + +r.amount, 0);
-      if (Math.abs(s - +t.amount) > 1 && lastIn)
-        add({k: 'B|total|' + t.account, level: 'error', date: lastIn, day: dm(lastIn), key: 'месяц', type: 'ИТОГО не сходится',
-          amount: Math.abs(s - +t.amount), text: '«Доходы», ' + t.account + ': в строке ИТОГО ' + f0(t.amount) + ', а сумма по дням ' + f0(s) + ' (разница ' + sg(s - +t.amount) + ').'});
+    // 1. ИТОГО по счёту против суммы строк над ним. Строка ИТОГО закрывает свой кусок листа (обычно месяц):
+    //    считаются только строки между предыдущим ИТОГО и этим, на том же листе (лист — хвост id после третьей черты).
+    const MON = ['январь', 'февраль', 'март', 'апрель', 'май', 'июнь', 'июль', 'август', 'сентябрь', 'октябрь', 'ноябрь', 'декабрь'];
+    const sheetOf = (r) => String(r.id || '').split('|').slice(3).join('|');
+    const totRows = new Map();
+    buh.filter((r) => r.kind === 'total').forEach((t) => { const s = sheetOf(t); if (!totRows.has(s)) totRows.set(s, new Set()); totRows.get(s).add(+t.row_no); });
+    totRows.forEach((set, s) => {
+      const nums = [...set].sort((x, y) => x - y);
+      nums.forEach((T, i) => {
+        const P = i ? nums[i - 1] : 0;
+        const sec = inc.filter((r) => sheetOf(r) === s && +r.row_no > P && +r.row_no < T);
+        const last = sec.map((r) => r.date).filter(Boolean).sort().pop();
+        if (!last) return;
+        const mon = last.slice(0, 7), monName = MON[+mon.slice(5) - 1] + ' ' + mon.slice(0, 4);
+        const sums = new Map(), tots = new Map();
+        sec.forEach((r) => { const k = r.account + '|' + r.currency; sums.set(k, (sums.get(k) || 0) + +r.amount); });
+        buh.filter((t) => t.kind === 'total' && sheetOf(t) === s && +t.row_no === T).forEach((t) => tots.set(t.account + '|' + t.currency, +t.amount));
+        new Set([...sums.keys(), ...tots.keys()]).forEach((k) => {
+          const cut = k.lastIndexOf('|'), acc = k.slice(0, cut), cur = k.slice(cut + 1), unit = cur === 'KGS' ? '' : ' ' + cur;
+          const sum = sums.get(k) || 0, tot = tots.get(k);
+          const base = {k: 'B|total|' + mon + '|' + (s ? s + '|' : '') + k, date: last, day: mon.slice(5) + '.' + mon.slice(0, 4), key: 'месяц'};
+          if (tot == null) {
+            if (sum > 1) add(Object.assign(base, {level: 'check', type: 'ИТОГО не заполнено', amount: cur === 'KGS' ? sum : null,
+              text: '«Доходы», ' + acc + ', ' + monName + ': в строке ИТОГО пусто, а по дням набралось ' + f0(sum) + unit + '.'}));
+          } else if (Math.abs(sum - tot) > 1) {
+            add(Object.assign(base, {level: 'error', type: 'ИТОГО не сходится', amount: cur === 'KGS' ? Math.abs(sum - tot) : null,
+              text: '«Доходы», ' + acc + ', ' + monName + ': в строке ИТОГО ' + f0(tot) + unit + ', а сумма по дням ' + f0(sum) + unit + ' (разница ' + sg(sum - tot) + ').'}));
+          }
+        });
+      });
     });
     // 2. Наличные у бухгалтера против прихода наличных в кассу ресепшена, по дням
     const days = inc.filter((r) => r.account === 'Наличные' && r.date).map((r) => r.date).sort();

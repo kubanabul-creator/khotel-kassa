@@ -127,8 +127,25 @@ def parse_income(values):
 
 
 def parse(books, today=None):
+    """Все листы «Расходы…» и «Доходы…» книги.
+
+    id строки — это вид, блок и номер строки, без названия листа. Пока лист каждого вида один, id прежние.
+    Если листов одного вида несколько (например, появился «Доходы 2027»), прежние id остаются у листа с самым
+    коротким названием (при равной длине — у первого по порядку), а у остальных к id добавляется название листа.
+    Без этого строки с одинаковыми номерами совпали бы по id, и загрузка всей таблицы падала.
+    """
+    kinds = [("out" if title.strip().lower().startswith("расход") else "in") for title, _ in books]
+    main = {}
+    for i, (title, _) in enumerate(books):
+        k = kinds[i]
+        if k not in main or len(title.strip()) < len(books[main[k]][0].strip()):
+            main[k] = i
     rows = []
-    for title, values in books:
-        t = title.strip().lower()
-        rows += parse_expenses(values, today) if t.startswith("расход") else parse_income(values)
+    for i, (title, values) in enumerate(books):
+        part = parse_expenses(values, today) if kinds[i] == "out" else parse_income(values)
+        if main[kinds[i]] != i:
+            tag = re.sub(r"\s+", " ", title).strip().replace("|", "/")
+            for x in part:
+                x["id"] += "|" + tag
+        rows += part
     return rows

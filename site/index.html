@@ -342,47 +342,64 @@
 </section>
 
 <section class="tab" id="tab-buh" role="tabpanel" hidden>
-<div class="card">
-<div class="card-h"><div><h2>Таблица бухгалтера «Расходы и Доходы»</h2><p class="sub" data-draw="buh-status" data-source="buh">Загрузка…</p></div>
-<label class="pick" for="buh-pick"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2.5"/><path d="M3 10h18M8 3v4M16 3v4"/></svg><span class="vh">Месяц</span><select id="buh-pick" class="dash-select"></select></label><span data-draw="buh-pick-fill" hidden></span></div>
-<div class="stats" data-draw="buh-kpi" data-source="buh"></div>
+<div class="card" id="buh-top">
+<div class="card-h"><div><h2><span class="hi" style="--c:var(--blue)"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4z"/><path d="M4 9h16M9 9v11M13 13h4M13 16.5h4"/></svg></span>Таблица бухгалтера <span class="rday" data-draw="buh-period" data-source="buh"></span></h2><p class="sub" data-draw="buh-status" data-source="buh">Загрузка…</p></div>
+<div class="card-tools noprint">
+<button type="button" class="btn" id="buh-xlsx" title="Скачать отчёт за выбранный период файлом Excel"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/><path d="M9 13l4 5M13 13l-4 5"/></svg>Excel</button>
+<button type="button" class="btn" data-print-tab="buh" title="Печать или сохранение в PDF"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9V3h12v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M6 14h12v7H6z"/></svg>Печать / PDF</button>
+</div></div>
+<div class="buh-bar noprint">
+<div class="seg agroups" id="buh-mode" role="group" aria-label="Период отчёта">
+<button type="button" data-mode="day" aria-pressed="false">День</button>
+<button type="button" data-mode="week" aria-pressed="false">Неделя</button>
+<button type="button" data-mode="month" aria-pressed="true">Месяц</button>
+</div>
+<div class="buh-nav">
+<button type="button" class="btn ibtn" id="buh-prev" title="Назад" aria-label="Предыдущий период"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>
+<label class="pick" for="buh-pick"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2.5"/><path d="M3 10h18M8 3v4M16 3v4"/></svg><span class="vh">Дата отчёта</span><select id="buh-pick" class="dash-select"></select></label><span data-draw="buh-pick-fill" hidden></span>
+<button type="button" class="btn ibtn" id="buh-next" title="Вперёд" aria-label="Следующий период"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+</div>
+</div>
+<div class="kpis rkpis k4" data-draw="buh-kpi" data-source="buh"></div>
 </div>
 
-<div class="card">
-<div class="card-h"><div><h2>Нестыковки по таблице бухгалтера</h2><p class="sub">Сверка с кассой ресепшена и проверка самой таблицы. Эти же строки есть во вкладке «Нестыковки» (группа «Бухгалтерия»): там можно поставить статус.</p></div></div>
+<div class="card" id="buh-anom-card">
+<div class="card-h"><div><h2><span class="hi" style="--c:var(--orange)"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/></svg></span>Нестыковки <span class="rday" data-draw="buh-anom-title" data-source="buhanom"></span></h2><p class="sub">Сверка с кассой ресепшена и проверка самой таблицы. Сначала серьёзные. Статус можно поставить прямо здесь, он общий с вкладкой «Нестыковки».</p></div></div>
 <div data-draw="buh-anom" data-source="buhanom"></div>
 </div>
 
 <div class="card">
-<div class="card-h"><div><h2>Поступления по счетам</h2><p class="sub">Лист «Доходы»: наличные, Оптима, Бакай, ККБ, КИСБ, мбанк, в сомах за месяц.</p></div></div>
+<div class="card-h"><div><h2><span class="hi" style="--c:var(--green)"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 7V5.5A1.5 1.5 0 0 0 17.5 4H5a2 2 0 0 0 0 4h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6"/><path d="M16.5 14h.01"/></svg></span>Поступления по счетам</h2><p class="sub">Лист «Доходы»: наличные и банки, в сомах за выбранный период.</p></div></div>
 <div class="prog wide" data-draw="buh-acc" data-source="buh"></div>
 </div>
 
 <div class="card">
-<div class="card-h"><div><h2>Расходы по статьям</h2><p class="sub">Лист «Расходы»: на что ушли деньги за месяц (налоги, ЗП, коммунальные, продукты и т.д.).</p></div></div>
+<div class="card-h"><div><h2><span class="hi" style="--c:var(--orange)"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2z"/><path d="M9 8h6M9 12h6M9 16h3"/></svg></span>Расходы по статьям</h2><p class="sub">Лист «Расходы»: на что ушли деньги. Нажмите на статью, чтобы увидеть её расходы в списке ниже.</p></div></div>
 <div class="prog wide" data-draw="buh-cat" data-source="buh"></div>
 </div>
 
 <div class="card">
-<div class="card-h"><div><h2>Откуда платили</h2><p class="sub">Колонка «Источник»: средства учредителя, касса ресепшена, сейф бухгалтера, банки.</p></div></div>
+<div class="card-h"><div><h2><span class="hi" style="--c:var(--amber)"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="15" rx="2.5"/><circle cx="12" cy="11.5" r="3"/><path d="M12 8.5v-1M7 19v2M17 19v2"/></svg></span>Откуда платили</h2><p class="sub">Колонка «Источник»: касса ресепшена, сейф бухгалтера, банки, средства учредителя. Нажмите на источник, чтобы увидеть его расходы в списке ниже.</p></div></div>
 <div class="prog wide" data-draw="buh-src" data-source="buh"></div>
 </div>
 
-<div class="card">
-<div class="card-h"><div><h2>Поступления по дням</h2><p class="sub">Каждый день месяца по счетам, как в листе «Доходы».</p></div></div>
+<div class="card" id="buh-days-card">
+<div class="card-h"><div><h2><span class="hi" style="--c:var(--sky)"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2.5"/><path d="M3 10h18M8 3v4M16 3v4"/></svg></span>Поступления по дням</h2><p class="sub">Каждый день периода по счетам, как в листе «Доходы».</p></div></div>
 <div class="scroll">
 <table><thead></thead><tbody data-draw="buh-days" data-source="buh"></tbody></table>
 </div>
 </div>
 
-<div class="card">
-<div class="card-h"><h2>Все расходы бухгалтера за месяц</h2><label class="find"><span class="vh">Поиск по расходам бухгалтера</span><input type="search" class="search" data-search="buh-exp-rows" placeholder="Поиск: кому, статья, сумма"><span class="cnt"></span></label></div>
+<div class="card" id="buh-exp-card">
+<div class="card-h"><h2><span class="hi" style="--c:var(--violet)"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg></span>Расходы <span class="rday" data-draw="buh-exp-title" data-source="buh"></span></h2><label class="find"><span class="vh">Поиск по расходам бухгалтера</span><input type="search" class="search" data-search="buh-exp-rows" placeholder="Поиск: кому, статья, сумма"><span class="cnt"></span></label></div>
+<div class="buh-chips noprint" data-draw="buh-exp-chip" data-source="buh"></div>
 <div class="scroll">
-<table class="cards-m">
+<table class="cards-m buh-exp">
 <thead><tr><th>День</th><th>Контрагент</th><th>Статья</th><th>Источник</th><th class="num">Сумма, сом</th><th>Примечание</th></tr></thead>
 <tbody data-draw="buh-exp-rows" data-source="buh"></tbody>
 </table>
 </div>
+<div class="buh-more noprint" data-draw="buh-exp-more" data-source="buh"></div>
 </div>
 </section>
 

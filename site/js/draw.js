@@ -1855,30 +1855,163 @@ window.addEventListener('beforeprint', () => document.querySelectorAll('#tab-tab
 window.addEventListener('afterprint', applyTabelSub);
 
 // Вкладка «Доступы» (только владелец): роли с разделами и роль каждого сотрудника
-// Вкладка «Бухгалтерия»: таблица бухгалтера «Расходы и Доходы» (загрузчик читает её каждый час)
-let buhMonth = null;
+// Вкладка «Бухгалтерия»: таблица бухгалтера «Расходы и Доходы» (загрузчик читает её каждый час).
+// Период — день, неделя (пн–вс) или месяц вокруг выбранной даты — действует на все блоки вкладки.
+const BUH_BIG = 50000, BUH_LIMIT = 20, BUH_ANOM_LIMIT = 5;
+let buhMode = 'month', buhDate = null, buhExpAll = false, buhAnomAll = false, buhFilter = null;
 const buhRows = () => { const d = dash.data('buh'); return d.status === 'ok' ? d.data : null; };
+const addDays = (s, n) => { const d = new Date(s + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+const monEnd = (m) => m + '-' + String(new Date(Date.UTC(+m.slice(0, 4), +m.slice(5, 7), 0)).getUTCDate()).padStart(2, '0');
+const buhDates = () => [...new Set((buhRows() || []).filter((r) => r.kind !== 'total' && r.date).map((r) => r.date))].sort();
 const buhMonths = () => [...new Set((buhRows() || []).filter((r) => r.month && r.kind !== 'total').map((r) => r.month))].sort();
-const buhSel = () => {
-  const ms = buhMonths();
-  if (buhMonth && ms.includes(buhMonth)) return buhMonth;
-  const cur = window.kxToday().slice(0, 7), past = ms.filter((m) => m <= cur);
-  return past.length ? past[past.length - 1] : ms[ms.length - 1] || null;
+// Последний день месяца, за который уже есть записи (не позже сегодняшнего)
+const lastIn = (ds, m) => {
+  const today = window.kxToday(), l = ds.filter((d) => d.slice(0, 7) === m), p = l.filter((d) => d <= today);
+  return p.length ? p[p.length - 1] : l.length ? l[l.length - 1] : m + '-01';
 };
-const buhOf = (kind) => { const m = buhSel(); return (buhRows() || []).filter((r) => r.kind === kind && r.month === m); };
-const capFirst = (t) => { t = String(t || '').trim(); return t ? t[0].toUpperCase() + t.slice(1) : 'Без статьи'; };
-const catName = (t) => { t = String(t || '').trim(); return /^[A-ZА-ЯЁ]{2,4}$/.test(t) ? t : capFirst(t.toLowerCase()); };
-const BUH_ACC_C = ['var(--blue)', 'var(--green)', 'var(--sky)', 'var(--rose)', 'var(--violet)', 'var(--orange)', 'var(--amber)', 'var(--grey)'];
-const buhBars = (el, groups, unit, empty) => {
+const buhAnchor = () => {
+  if (buhDate) return buhDate;
+  const ds = buhDates(), today = window.kxToday(), past = ds.filter((d) => d <= today);
+  if (past.length) return past[past.length - 1];
+  if (ds.length) return ds[ds.length - 1];
+  const ms = buhMonths(); return ms.length ? ms[ms.length - 1] + '-01' : null;
+};
+const rangeOf = (a, mode) => {
+  if (!a) return null;
+  if (mode === 'day') return {from: a, to: a, month: null, mode};
+  if (mode === 'week') { const f = addDays(a, -((new Date(a + 'T00:00:00Z').getUTCDay() + 6) % 7)); return {from: f, to: addDays(f, 6), month: null, mode}; }
+  const m = a.slice(0, 7); return {from: m + '-01', to: monEnd(m), month: m, mode};
+};
+const buhRange = () => rangeOf(buhAnchor(), buhMode);
+// Строка без даты (вместо даты написан месяц) видна только в отчёте за весь этот месяц
+const inRange = (r, g) => (r.date ? r.date >= g.from && r.date <= g.to : !!g.month && r.month === g.month);
+const buhOf = (kind, g) => { g = g || buhRange(); return g ? (buhRows() || []).filter((r) => r.kind === kind && inRange(r, g)) : []; };
+const dLong = (s) => +s.slice(8) + ' ' + MONG[+s.slice(5, 7) - 1];
+const wdOf = (s) => WD[new Date(s + 'T00:00:00Z').getUTCDay()];
+const buhLabel = (g) => {
+  if (!g) return '';
+  if (g.mode === 'day') return dLong(g.from) + ' ' + g.from.slice(0, 4) + ', ' + wdOf(g.from);
+  if (g.mode === 'month') return monLabel(g.month);
+  return (g.from.slice(0, 7) === g.to.slice(0, 7) ? +g.from.slice(8) + '–' : dLong(g.from) + ' – ') + dLong(g.to) + ' ' + g.to.slice(0, 4);
+};
+const buhFor = (g) => (!g ? '' : g.mode === 'day' ? 'за ' + dLong(g.from) : g.mode === 'week' ? 'за неделю ' + buhLabel(g).replace(/ \d{4}$/, '') : 'за ' + monLabel(g.month));
+const buhBounds = () => { const ds = buhDates(); return ds.length ? [ds[0], ds[ds.length - 1]] : null; };
+const buhSearch = () => document.querySelector('.kx input[data-search="buh-exp-rows"]');
+const buhReset = () => { buhExpAll = false; buhAnomAll = false; buhFilter = null; const i = buhSearch(); if (i) i.value = ''; };
+const buhCan = (dir) => {
+  const g = buhRange(), b = buhBounds(); if (!g) return false;
+  if (g.mode === 'month') return buhMonths().some((m) => (dir < 0 ? m < g.month : m > g.month));
+  return !!b && (dir < 0 ? b[0] < g.from : b[1] > g.to);
+};
+const buhGo = (dir) => {
+  const a = buhAnchor(), ds = buhDates(); if (!a || !buhCan(dir)) return;
+  if (buhMode === 'day') { const nx = dir < 0 ? ds.filter((d) => d < a).pop() : ds.find((d) => d > a); if (nx) buhDate = nx; }
+  else if (buhMode === 'week') buhDate = addDays(a, 7 * dir);
+  else buhDate = lastIn(ds, new Date(Date.UTC(+a.slice(0, 4), +a.slice(5, 7) - 1 + dir, 1)).toISOString().slice(0, 7));
+  buhReset(); window.kxRerender();
+};
+document.querySelectorAll('#buh-mode [data-mode]').forEach((b) => b.addEventListener('click', () => { buhMode = b.dataset.mode; buhReset(); window.kxRerender(); }));
+[['buh-prev', -1], ['buh-next', 1]].forEach(([id, dir]) => { const b = document.getElementById(id); if (b) b.addEventListener('click', () => buhGo(dir)); });
+const buhPick = document.getElementById('buh-pick');
+// В календаре: день — выбранная дата (её неделя или месяц, смотря какой режим), «Весь месяц» — режим «Месяц»
+if (buhPick) buhPick.addEventListener('change', () => {
+  const v = buhPick.value; if (!v) return;
+  if (/^\d{4}-\d{2}$/.test(v)) { buhMode = 'month'; buhDate = lastIn(buhDates(), v); } else buhDate = v;
+  buhReset(); window.kxRerender();
+});
+live('buh-pick-fill', () => {
+  if (!buhPick) return;
+  const g = buhRange(), a = buhAnchor();
+  document.querySelectorAll('#buh-mode [data-mode]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.mode === buhMode)));
+  const what = {day: ['Предыдущий день с записями', 'Следующий день с записями'], week: ['Предыдущая неделя', 'Следующая неделя'], month: ['Предыдущий месяц', 'Следующий месяц']}[buhMode];
+  [['buh-prev', -1], ['buh-next', 1]].forEach(([id, dir], i) => { const b = document.getElementById(id); if (b) { b.disabled = !buhCan(dir); b.title = what[i]; b.setAttribute('aria-label', what[i]); } });
+  if (!g) { buhPick.replaceChildren(); return; }
+  const days = buhDates(), ms = buhMonths();
+  if (!days.includes(a)) days.push(a);
+  if (g.month && !ms.includes(g.month)) ms.push(g.month);
+  const opt = (v, t) => { const o = document.createElement('option'); o.value = v; o.textContent = t; return o; };
+  buhPick.replaceChildren(...ms.sort().reverse().map((m) => opt(m, monLabel(m))),
+    ...days.sort().reverse().map((d) => opt(d, d === a && g.mode !== 'month' ? buhLabel(g) : dLong(d) + ' ' + d.slice(0, 4))));
+  buhPick.value = g.mode === 'month' ? g.month : a;
+  buhPick.dataset.from = g.mode === 'week' ? g.from : ''; buhPick.dataset.to = g.mode === 'week' ? g.to : '';
+});
+live('buh-period', (el) => { el.textContent = buhFor(buhRange()); });
+live('buh-status', (el) => {
+  const d = dash.data('buh'); el.classList.remove('stale');
+  if (d.status === 'error') { el.textContent = 'Не удалось загрузить данные бухгалтера.'; return; }
+  if (d.status !== 'ok') { el.textContent = 'Загрузка…'; return; }
+  const t = d.data.map((r) => r.loaded_at).filter(Boolean).sort().pop();
+  if (!t) { el.textContent = 'Таблица ещё не загружалась.'; return; }
+  // Таблица перечитывается каждый час. Если данные старше трёх часов, загрузка сломалась: цифрам ниже верить нельзя
+  if (Date.now() - new Date(t).getTime() > 3 * 36e5) { el.classList.add('stale'); el.textContent = 'Внимание: данные не обновлялись с ' + stamp2(t) + '. Обычно таблица бухгалтера перечитывается каждый час. Сообщите владельцу.'; return; }
+  el.textContent = 'Данные из таблицы бухгалтера на ' + stamp2(t) + '. Обновляются каждый час.';
+});
+
+// Иконки: показатели, статьи расходов, счета и источники
+const BI = {
+  up: '<path d="M3 17l6-6 4 4 8-8"/><path d="M14 7h7v7"/>',
+  down: '<path d="M3 7l6 6 4-4 8 8"/><path d="M14 17h7v-7"/>',
+  scales: '<path d="M12 3v18M7 21h10M5 7h14"/><path d="M5 7l-3 7a3 3 0 0 0 6 0zM19 7l-3 7a3 3 0 0 0 6 0z"/>',
+  ok: '<circle cx="12" cy="12" r="9"/><path d="M8 12.5l3 3 5-6"/>',
+  alert: '<path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/>',
+  cash: '<rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 12h.01M18 12h.01"/>',
+  card: '<rect x="2" y="5" width="20" height="14" rx="2.5"/><path d="M2 10h20M6 15h4"/>',
+  safe: '<rect x="3" y="4" width="18" height="15" rx="2.5"/><circle cx="12" cy="11.5" r="3"/><path d="M12 8.5v-1M7 19v2M17 19v2"/>',
+  dollar: '<path d="M12 2v20"/><path d="M17 6.5H9.5a3 3 0 0 0 0 6h5a3 3 0 0 1 0 6H6"/>',
+  user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+  users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18.5 14.5a6.5 6.5 0 0 1 3 5.5"/>',
+  bank: '<path d="M3 21h18M4 10h16M12 3l8 5H4z"/><path d="M6 10v8M10 10v8M14 10v8M18 10v8"/>',
+  bulb: '<path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-4 10.5c.7.7 1 1.5 1 2.5h6c0-1 .3-1.8 1-2.5A6 6 0 0 0 12 3z"/>',
+  basket: '<path d="M5 9h14l-1.5 10h-11z"/><path d="M9 9l3-5 3 5M3 9h18"/>',
+  glass: '<path d="M5 4h14l-7 8zM12 12v7M8 20h8"/>',
+  drop: '<path d="M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z"/>',
+  tool: '<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>',
+  briefcase: '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2M3 13h18"/>',
+  megaphone: '<path d="M3 10v4a1 1 0 0 0 1 1h3l8 4V5L7 9H4a1 1 0 0 0-1 1z"/><path d="M18 9a4 4 0 0 1 0 6"/>',
+  wifi: '<path d="M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0M2 9a14 14 0 0 1 20 0"/><path d="M12 19.5h.01"/>',
+  pencil: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>',
+  car: '<path d="M4 16v-4l2-5h12l2 5v4z"/><path d="M4 12h16"/><circle cx="7.5" cy="16.5" r="1.5"/><circle cx="16.5" cy="16.5" r="1.5"/>',
+  undo: '<path d="M4 9h11a5 5 0 0 1 0 10H9"/><path d="M8 5 4 9l4 4"/>',
+  cup: '<path d="M5 8h12v5a5 5 0 0 1-5 5h-2a5 5 0 0 1-5-5z"/><path d="M17 9h1.5a2.5 2.5 0 0 1 0 5H17M6 21h10"/>',
+  shirt: '<path d="M8 3 3 6l2 4 2-1v11h10V9l2 1 2-4-5-3a4 4 0 0 1-8 0z"/>',
+  dots: '<circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/>'
+};
+const bIcon = (name) => '<svg class="i" viewBox="0 0 24 24" aria-hidden="true">' + BI[name] + '</svg>';
+// Статья расхода → [иконка, цвет]. Порядок важен: первая подошедшая строка.
+const CAT_RULES = [
+  [/(^|[\s,])зп($|[\s,])|зарплат|оклад/, 'users', 'blue'], [/аванс/, 'user', 'sky'], [/налог|соцфонд|патент/, 'bank', 'violet'],
+  [/ком+унал|электр|отоплен|водоснаб|водоканал|(^|[\s,])свет|(^|[\s,])газ/, 'bulb', 'amber'],
+  [/продукт|завтрак|кухн/, 'basket', 'green'], [/хими|моющ/, 'drop', 'sky'], [/^бар|напит/, 'glass', 'rose'],
+  [/инвентар|ремонт|запчаст|стройматер/, 'tool', 'orange'], [/реклам|смм|маркет/, 'megaphone', 'rose'], [/интернет|связь|телефон/, 'wifi', 'sky'],
+  [/канцеляр/, 'pencil', 'amber'], [/транспорт|трансфер|такси|бензин|гсм/, 'car', 'violet'], [/возврат/, 'undo', 'red'],
+  [/представит/, 'cup', 'orange'], [/форм[аеуы]|одежд/, 'shirt', 'blue'], [/услуг/, 'briefcase', 'blue'], [/проч/, 'dots', 'grey']
+];
+const BUH_ACC_C = ['blue', 'green', 'sky', 'rose', 'violet', 'orange', 'amber', 'grey'];
+const catMeta = (name, i) => { const t = String(name).toLowerCase().trim(); const r = CAT_RULES.find((x) => x[0].test(t)); return r ? [r[1], r[2]] : [null, BUH_ACC_C[(i || 0) % BUH_ACC_C.length]]; };
+const BANK_RE = /банк|kisb|кисб|kkb|ккб|оптима|optima|бакай|bakai|демир|айыл|рск|rsk/;
+// Откуда платили: касса, сейф, банк; всё остальное — деньги человека (учредителя)
+const srcMeta = (name) => { const t = String(name).toLowerCase(); return /не указан/.test(t) ? ['dots', 'grey'] : /касс/.test(t) ? ['cash', 'green'] : /сейф/.test(t) ? ['safe', 'amber'] : BANK_RE.test(t) ? ['card', 'blue'] : ['user', 'violet']; };
+const accMeta = (name, i) => { const t = String(name).toLowerCase(); return /налич/.test(t) ? ['cash', 'green'] : /usd|\$|долл/.test(t) ? ['dollar', 'amber'] : /rub|руб/.test(t) ? ['cash', 'sky'] : ['card', ['blue', 'violet', 'sky', 'rose'][(i || 0) % 4]]; };
+const capFirst = (t, dflt) => { t = String(t || '').trim(); return t ? t[0].toUpperCase() + t.slice(1) : dflt; };
+const catName = (t) => { t = String(t || '').trim(); return /^[A-ZА-ЯЁ]{2,4}$/.test(t) ? t : capFirst(t.toLowerCase(), 'Без статьи'); };
+const srcName = (r) => capFirst(r.account, 'Источник не указан');
+const accCol = (r) => (r.currency === 'KGS' ? r.account : String(r.account).toUpperCase() === r.currency ? r.currency : r.account + ', ' + r.currency);
+const sumOf = (rows) => d3.sum(rows, (r) => +r.amount);
+const share = (v, tot) => { const s = tot ? v / tot : 0; return s > 0 && s < 0.005 ? '<1%' : pct(s); };
+const buhPl = (n, f) => { const a = Math.abs(n) % 100, b = a % 10; return n + ' ' + (a > 10 && a < 20 ? f[2] : b === 1 ? f[0] : b >= 2 && b <= 4 ? f[1] : f[2]); };
+const tile = (meta, name) => {
+  const t = document.createElement('span'); t.className = 'tile'; const c = 'var(--' + meta[1] + ')';
+  t.style.color = c; t.style.background = 'color-mix(in srgb, ' + c + ' 14%, transparent)';
+  if (meta[0]) t.innerHTML = bIcon(meta[0]); else { t.textContent = String(name).slice(0, 1).toUpperCase(); t.style.fontWeight = '700'; }
+  return t;
+};
+const buhBars = (el, groups, unit, empty, meta, pick) => {
   el.replaceChildren();
   if (!groups.length) { const p = document.createElement('p'); p.className = 'empty-msg'; p.textContent = empty; el.append(p); return; }
   const tot = d3.sum(groups, (g) => g[1]), max = d3.max(groups, (g) => g[1]) || 1;
   groups.forEach(([name, v, extra], i) => {
-    const c = BUH_ACC_C[i % BUH_ACC_C.length];
+    const mt = meta(name, i), c = 'var(--' + mt[1] + ')';
     const row = document.createElement('div'); row.className = 'pr';
-    const tile = document.createElement('span'); tile.className = 'tile'; tile.style.color = c;
-    tile.style.background = 'color-mix(in srgb, ' + c + ' 14%, transparent)'; tile.textContent = name.slice(0, 1).toUpperCase();
-    tile.style.fontWeight = '700';
     const body = document.createElement('div');
     const nm = document.createElement('div'); nm.className = 'nm'; nm.textContent = name + (extra ? ' · ' + extra : '');
     const tr = document.createElement('div'); tr.className = 'track';
@@ -1886,8 +2019,19 @@ const buhBars = (el, groups, unit, empty) => {
     body.append(nm, tr);
     const amt = document.createElement('div'); amt.className = 'amt';
     const sp = document.createElement('span'); sp.textContent = fmt(v);
-    const sm = document.createElement('small'); sm.textContent = pct(tot ? v / tot : 0) + ' ' + unit;
-    amt.append(sp, sm); row.append(tile, body, amt); el.append(row);
+    const sm = document.createElement('small'); sm.textContent = share(v, tot) + ' ' + unit;
+    amt.append(sp, sm); row.append(tile(mt, name), body, amt);
+    if (pick) {
+      const on = !!buhFilter && buhFilter.f === pick && buhFilter.v === name;
+      row.classList.add('pickable'); row.classList.toggle('on', on); row.tabIndex = 0; row.setAttribute('role', 'button'); row.setAttribute('aria-pressed', String(on));
+      row.title = on ? 'Убрать отбор' : 'Показать эти расходы в списке ниже';
+      const go = () => {
+        buhFilter = on ? null : {f: pick, v: name}; buhExpAll = false; window.kxRerender();
+        if (!on) { const card = document.getElementById('buh-exp-card'); if (card) card.scrollIntoView({behavior: 'smooth', block: 'start'}); }
+      };
+      row.onclick = go; row.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } };
+    }
+    el.append(row);
   });
 };
 const groupSum = (rows, keyFn, extraFn) => {
@@ -1895,112 +2039,231 @@ const groupSum = (rows, keyFn, extraFn) => {
   rows.forEach((r) => { const k = keyFn(r); const g = m.get(k) || {v: 0, n: 0, rows: []}; g.v += +r.amount; g.n++; g.rows.push(r); m.set(k, g); });
   return [...m.entries()].sort((a, b) => b[1].v - a[1].v).map(([k, g]) => [k, g.v, extraFn ? extraFn(g) : '']);
 };
-const buhPick = document.getElementById('buh-pick');
-if (buhPick) buhPick.addEventListener('change', () => { buhMonth = buhPick.value; window.kxRerender(); });
-live('buh-pick-fill', () => {
-  if (!buhPick) return;
-  const ms = buhMonths(), cur = buhSel();
-  buhPick.replaceChildren(...ms.slice().reverse().map((m) => { const o = document.createElement('option'); o.value = m; o.textContent = monLabel(m); return o; }));
-  if (cur) buhPick.value = cur;
-});
-live('buh-status', (el) => {
-  const d = dash.data('buh');
-  if (d.status === 'error') { el.textContent = 'Не удалось загрузить данные бухгалтера.'; return; }
-  if (d.status !== 'ok') { el.textContent = 'Загрузка…'; return; }
-  const t = d.data.map((r) => r.loaded_at).filter(Boolean).sort().pop();
-  el.textContent = t ? 'Данные из таблицы бухгалтера на ' + stamp2(t) + '. Загрузчик перечитывает её каждый час.' : 'Таблица ещё не загружалась.';
-});
+
+// Нестыковки за период: сначала серьёзные. Месячные (ИТОГО, расход без даты) видны только в отчёте за месяц
+const buhAnomList = (g) => {
+  const an = dash.data('buhanom'); if (an.status !== 'ok' || !g) return null;
+  const rank = {error: 0, check: 1, info: 2};
+  return an.data.filter((x) => x.date && (x.key === 'месяц' ? !!g.month && x.date.slice(0, 7) === g.month : x.date >= g.from && x.date <= g.to))
+    .sort((a, b) => (rank[a.level] - rank[b.level]) || (a.date < b.date ? 1 : a.date > b.date ? -1 : (b.amount || 0) - (a.amount || 0)));
+};
+// С чем сравнивать: прошлый день с записями, прошлая неделя, прошлый месяц. Если период ещё идёт — те же дни прошлого периода
+const buhPrev = (g) => {
+  const b = buhBounds(); if (!g || !b) return null;
+  if (g.mode === 'day') { const p = buhDates().filter((d) => d < g.from).pop(); return p ? {prev: rangeOf(p, 'day'), cur: g, label: 'к ' + isoDM(p)} : null; }
+  const part = b[1] >= g.from && b[1] < g.to, curTo = part ? b[1] : g.to;
+  const cur = part ? {from: g.from, to: curTo, month: null} : g;
+  if (g.mode === 'week') {
+    const pf = addDays(g.from, -7), n = Math.round((new Date(curTo) - new Date(g.from)) / 864e5);
+    return pf > b[1] || addDays(pf, 6) < b[0] ? null : {prev: {from: pf, to: addDays(pf, n), month: null}, cur, label: part ? 'к тем же дням прошлой недели' : 'к прошлой неделе'};
+  }
+  const pm = new Date(Date.UTC(+g.month.slice(0, 4), +g.month.slice(5, 7) - 2, 1)).toISOString().slice(0, 7);
+  if (!buhMonths().includes(pm)) return null;
+  if (!part) return {prev: rangeOf(pm + '-01', 'month'), cur, label: 'к прошлому месяцу'};
+  const pto = [pm + '-' + curTo.slice(8), monEnd(pm)].sort()[0];
+  return {prev: {from: pm + '-01', to: pto, month: null}, cur, label: 'к 1–' + (+pto.slice(8)) + ' ' + MONG[+pm.slice(5) - 1]};
+};
+const kgsIn = (g) => sumOf(buhOf('in', g).filter((r) => r.currency === 'KGS'));
 live('buh-kpi', (el) => {
   el.replaceChildren();
-  if (!buhRows()) return;
-  const inc = buhOf('in'), exp = buhOf('out');
-  const kgs = d3.sum(inc.filter((r) => r.currency === 'KGS'), (r) => +r.amount), usd = d3.sum(inc.filter((r) => r.currency === 'USD'), (r) => +r.amount);
-  const out = d3.sum(exp, (r) => +r.amount);
-  const an = dash.data('buhanom'), m = buhSel();
-  const bad = an.status === 'ok' ? an.data.filter((x) => x.date && x.date.slice(0, 7) === m).length : 0;
-  [['Поступило', fmt(kgs), 'сом' + (usd ? ' и ' + fmt(usd) + ' $' : '') + ' · ' + inc.length + ' записей'],
-    ['Потрачено', fmt(out), 'сом · ' + exp.length + ' расходов'],
-    ['Разница', (kgs - out < 0 ? '−' : '') + fmt(Math.abs(kgs - out)), 'сом: поступило минус потрачено'],
-    ['Нестыковок', String(bad), bad ? 'подробно ниже и во вкладке «Нестыковки»' : 'всё сходится']].forEach(([l, v, sub], i) => {
-    const st = document.createElement('div'); st.className = 'stat';
-    const a = document.createElement('div'); a.className = 'l'; a.textContent = l;
-    const b = document.createElement('div'); b.className = 'v' + (i === 2 && kgs - out < 0 ? ' down' : i === 3 && bad ? ' down' : ''); b.textContent = v;
-    const c = document.createElement('div'); c.className = 's'; c.textContent = sub;
-    st.append(a, b, c); el.append(st);
+  const g = buhRange();
+  if (!buhRows() || !g) return;
+  const inc = buhOf('in', g), exp = buhOf('out', g);
+  const kgs = sumOf(inc.filter((r) => r.currency === 'KGS')), usd = sumOf(inc.filter((r) => r.currency === 'USD')), out = sumOf(exp);
+  const incD = [...new Set((buhRows() || []).filter((r) => r.kind === 'in' && r.date).map((r) => r.date))].sort();
+  const expD = [...new Set((buhRows() || []).filter((r) => r.kind === 'out' && r.date).map((r) => r.date))].sort();
+  const full = (d) => isoDM(d) + '.' + d.slice(0, 4);
+  // Поступления ведутся не за все дни: за период без них «0» и «разница» вводили бы в заблуждение
+  const noInc = !incD.length || g.to < incD[0] || g.from > incD[incD.length - 1];
+  const upTo = (ds) => (ds.length && ds[ds.length - 1] >= g.from && ds[ds.length - 1] < g.to ? ' · по ' + isoDM(ds[ds.length - 1]) : '');
+  const pv = buhPrev(g);
+  const delta = (cur, prev, goodUp) => {
+    if (!pv || !prev) return null;
+    const d = (cur - prev) / prev;
+    return [(d >= 0 ? '+' : '−') + Math.abs(Math.round(d * 100)) + '% ' + pv.label, Math.abs(d) < 0.005 ? '' : (d > 0) === goodUp ? 'up' : 'down'];
+  };
+  const an = buhAnomList(g) || [], bad = an.filter((x) => x.level === 'error').length;
+  const diff = kgs - out;
+  const items = [
+    ['green', 'up', 'Поступило, сом', noInc ? '—' : fmt(kgs), '',
+      [[noInc ? (incD.length ? 'Нет данных: в таблице поступления с ' + full(incD[0]) + ' по ' + isoDM(incD[incD.length - 1]) : 'Лист «Доходы» пуст')
+        : ((usd ? 'ещё ' + fmt(usd) + ' $' : buhPl(inc.length, ['запись', 'записи', 'записей'])) + (g.from < incD[0] ? ' · только с ' + isoDM(incD[0]) : '') + upTo(incD)), ''],
+      noInc ? null : delta(sumOf(buhOf('in', pv ? pv.cur : g).filter((r) => r.currency === 'KGS')), pv ? kgsIn(pv.prev) : 0, true)]],
+    ['orange', 'down', 'Потрачено, сом', fmt(out), '',
+      [[buhPl(exp.length, ['расход', 'расхода', 'расходов']) + upTo(expD), ''], delta(sumOf(buhOf('out', pv ? pv.cur : g)), pv ? sumOf(buhOf('out', pv.prev)) : 0, false)]],
+    [noInc ? 'blue' : diff < 0 ? 'red' : 'blue', 'scales', 'Разница, сом', noInc ? '—' : (diff < 0 ? '−' : '') + fmt(Math.abs(diff)), !noInc && diff < 0 ? 'down' : '',
+      [[noInc ? 'Не посчитать: нет поступлений за период' : diff < 0 ? 'Расходы больше поступлений' : 'Поступления минус расходы', '']]],
+    [an.length ? (bad ? 'red' : 'orange') : 'green', an.length ? 'alert' : 'ok', 'Нестыковок', String(an.length), bad ? 'down' : '',
+      [[an.length ? (bad ? 'серьёзных: ' + bad : 'серьёзных нет') : 'Всё сходится', '']]]
+  ];
+  items.forEach(([color, icon, label, value, vCls, subs], idx) => {
+    const k = document.createElement('div'); k.className = 'kpi rk';
+    const c = document.createElement('span'); c.className = 'ic ' + color; c.innerHTML = bIcon(icon);
+    const b = document.createElement('div');
+    const a1 = document.createElement('div'); a1.className = 'l'; a1.textContent = label;
+    const a2 = document.createElement('div'); a2.className = 'v' + (vCls ? ' ' + vCls : ''); a2.textContent = value;
+    b.append(a1, a2);
+    subs.filter(Boolean).forEach(([t, cls]) => { const s = document.createElement('div'); s.className = 's' + (cls ? ' ' + cls : ''); s.textContent = t; b.append(s); });
+    k.append(c, b);
+    if (idx === 3 && an.length) {
+      k.classList.add('pickable'); k.tabIndex = 0; k.setAttribute('role', 'button'); k.title = 'Перейти к списку нестыковок';
+      const go = () => { const card = document.getElementById('buh-anom-card'); if (card) card.scrollIntoView({behavior: 'smooth', block: 'start'}); };
+      k.onclick = go; k.onkeydown = (e) => { if (e.key === 'Enter') go(); };
+    }
+    el.append(k);
   });
 });
 live('buh-acc', (el) => {
   if (!buhRows()) { el.textContent = failText(dash.data('buh')); return; }
   const inc = buhOf('in');
-  buhBars(el, groupSum(inc.filter((r) => r.currency === 'KGS'), (r) => r.account || 'Не указан', (g) => g.n + ' дн.'), 'поступлений', 'В этом месяце поступлений в таблице нет.');
-  const usd = d3.sum(inc.filter((r) => r.currency === 'USD'), (r) => +r.amount);
+  buhBars(el, groupSum(inc.filter((r) => r.currency === 'KGS'), (r) => r.account || 'Не указан', (g) => g.n + ' дн.'), 'поступлений', 'За этот период поступлений в таблице нет.', accMeta);
+  const usd = sumOf(inc.filter((r) => r.currency === 'USD'));
   if (usd) { const p = document.createElement('p'); p.className = 'sub'; p.textContent = 'Плюс наличными в долларах: ' + fmt(usd) + ' $ (в сумму выше не входят).'; el.append(p); }
 });
 live('buh-cat', (el) => {
   if (!buhRows()) { el.textContent = failText(dash.data('buh')); return; }
-  buhBars(el, groupSum(buhOf('out'), (r) => catName(r.category), (g) => g.n + ' шт.'), 'расходов', 'В этом месяце расходов в таблице нет.');
+  buhBars(el, groupSum(buhOf('out'), (r) => catName(r.category), (g) => g.n + ' шт.'), 'расходов', 'За этот период расходов в таблице нет.', catMeta, 'cat');
 });
 live('buh-src', (el) => {
   if (!buhRows()) { el.textContent = failText(dash.data('buh')); return; }
-  buhBars(el, groupSum(buhOf('out'), (r) => capFirst(r.account), (g) => g.n + ' шт.'), 'расходов', 'В этом месяце расходов в таблице нет.');
+  buhBars(el, groupSum(buhOf('out'), srcName, (g) => g.n + ' шт.'), 'расходов', 'За этот период расходов в таблице нет.', srcMeta, 'src');
 });
 live('buh-days', (tb) => {
   tb.replaceChildren();
-  if (!buhRows()) return;
+  const card = document.getElementById('buh-days-card'); if (card) card.hidden = buhMode === 'day';
+  if (!buhRows() || buhMode === 'day') return;
   const inc = buhOf('in');
-  const accs = [...new Set(inc.map((r) => r.account + (r.currency === 'KGS' ? '' : ', ' + r.currency)))];
+  const accs = [...new Set(inc.map(accCol))];
   const thead = tb.closest('table').querySelector('thead');
   const hr = document.createElement('tr'); ['День'].concat(accs, ['Итого, сом']).forEach((h, i) => { const th = document.createElement('th'); th.textContent = h; if (i) th.className = 'num'; hr.append(th); });
   thead.replaceChildren(hr);
   const days = [...new Set(inc.map((r) => r.date))].sort();
-  if (!days.length) { const tr = document.createElement('tr'); td(tr, 'В этом месяце поступлений в таблице нет.', 'ok').colSpan = accs.length + 2; tb.append(tr); return; }
+  if (!days.length) { const tr = document.createElement('tr'); td(tr, 'За этот период поступлений в таблице нет.', 'ok').colSpan = accs.length + 2; tb.append(tr); return; }
   const tot = accs.map(() => 0); let all = 0;
   days.forEach((d) => {
-    const tr = document.createElement('tr'); td(tr, isoDM(d) + ', ' + WD[new Date(d + 'T00:00:00Z').getUTCDay()]);
+    const tr = document.createElement('tr'); td(tr, isoDM(d) + ', ' + wdOf(d));
     let s = 0;
     accs.forEach((a, i) => {
-      const v = d3.sum(inc.filter((r) => r.date === d && r.account + (r.currency === 'KGS' ? '' : ', ' + r.currency) === a), (r) => +r.amount);
-      td(tr, v, 'num'); tot[i] += v; if (!a.includes(',')) s += v;
+      const rows = inc.filter((r) => r.date === d && accCol(r) === a), v = sumOf(rows);
+      td(tr, v, 'num'); tot[i] += v; if (rows.length && rows[0].currency === 'KGS') s += v;
     });
     td(tr, s, 'num'); all += s; tb.append(tr);
   });
   const tr = document.createElement('tr'); tr.className = 'total'; td(tr, 'Итого'); tot.forEach((v) => td(tr, v, 'num')); td(tr, all, 'num'); tb.append(tr);
 });
+
+// Список расходов: новые сверху, сначала первые 20; отбор по статье или источнику — нажатием на полоску выше
+const buhExpList = () => {
+  let l = buhOf('out');
+  if (buhFilter) l = l.filter((r) => (buhFilter.f === 'cat' ? catName(r.category) : srcName(r)) === buhFilter.v);
+  return l.sort((a, b) => ((a.date || '') < (b.date || '') ? 1 : (a.date || '') > (b.date || '') ? -1 : +b.amount - +a.amount));
+};
+const buhTag = (name, meta) => {
+  const s = document.createElement('span'); s.className = 'tagc'; s.style.setProperty('--c', 'var(--' + meta[1] + ')');
+  if (meta[0]) s.innerHTML = bIcon(meta[0]);
+  s.append(document.createTextNode(name));
+  return s;
+};
+live('buh-exp-title', (el) => {
+  const g = buhRange(); if (!buhRows() || !g) { el.textContent = ''; return; }
+  const n = buhExpList().length;
+  el.textContent = buhFor(g) + (n ? ' · ' + n + ' шт.' : '');
+});
+live('buh-exp-chip', (el) => {
+  el.replaceChildren(); el.hidden = !buhFilter;
+  if (!buhFilter) return;
+  const l = buhExpList();
+  const b = document.createElement('button'); b.type = 'button'; b.className = 'chipx'; b.title = 'Убрать отбор и показать все расходы';
+  b.textContent = (buhFilter.f === 'cat' ? 'Статья: ' : 'Источник: ') + buhFilter.v + '  ✕';
+  b.onclick = () => { buhFilter = null; buhExpAll = false; window.kxRerender(); };
+  const s = document.createElement('span'); s.className = 'sub'; s.textContent = l.length + ' шт. на ' + fmt(sumOf(l)) + ' сом';
+  el.append(b, s);
+});
 live('buh-exp-rows', (tb) => {
   tb.replaceChildren();
   if (!buhRows()) return;
-  const exp = buhOf('out').slice().sort((a, b) => ((a.date || '') < (b.date || '') ? -1 : (a.date || '') > (b.date || '') ? 1 : a.block - b.block || a.row_no - b.row_no));
-  if (!exp.length) { const tr = document.createElement('tr'); td(tr, 'В этом месяце расходов в таблице нет.', 'ok').colSpan = 6; tb.append(tr); applySearch(tb); return; }
-  exp.forEach((r) => {
-    const tr = document.createElement('tr');
-    td(tr, r.date ? isoDM(r.date) + ', ' + WD[new Date(r.date + 'T00:00:00Z').getUTCDay()] : (r.date_raw || '—'));
-    td(tr, r.counterparty || '—'); td(tr, catName(r.category)); td(tr, r.account || '—');
-    td(tr, fmt(r.amount), 'txtnum'); td(tr, r.note || '');
+  const exp = buhExpList(), inp = buhSearch(), q = inp ? inp.value.trim() : '';
+  tb.classList.toggle('lim', !buhExpAll && !q);
+  if (!exp.length) { const tr = document.createElement('tr'); td(tr, 'За этот период расходов в таблице нет.', 'ok').colSpan = 6; tb.append(tr); applySearch(tb); return; }
+  exp.forEach((r, i) => {
+    const tr = document.createElement('tr'); if (i >= BUH_LIMIT) tr.className = 'more';
+    const big = +r.amount >= BUH_BIG;
+    const c0 = document.createElement('td');
+    const d0 = document.createElement('span'); d0.textContent = r.date ? isoDM(r.date) + ', ' + wdOf(r.date) : (r.date_raw || 'без даты');
+    const m0 = document.createElement('b'); m0.className = 'm-amt'; m0.textContent = fmt(r.amount) + ' сом';
+    c0.append(d0, m0); tr.append(c0);
+    td(tr, r.counterparty || '—');
+    tdNode(tr, buhTag(catName(r.category), catMeta(catName(r.category), 7)));
+    tdNode(tr, buhTag(srcName(r), srcMeta(srcName(r))));
+    const a = td(tr, fmt(r.amount), 'txtnum'); a.classList.add('amt');
+    if (big) { a.classList.add('big'); a.title = 'Крупный расход: от ' + fmt(BUH_BIG) + ' сом'; tr.classList.add('bigrow'); }
+    td(tr, r.note || '');
     tb.append(tr);
   });
-  const tr = document.createElement('tr'); tr.className = 'total'; td(tr, 'Итого'); td(tr, ''); td(tr, ''); td(tr, ''); td(tr, fmt(d3.sum(exp, (r) => +r.amount)), 'txtnum'); td(tr, '');
+  const tr = document.createElement('tr'); tr.className = 'total'; td(tr, 'Итого'); td(tr, ''); td(tr, ''); td(tr, ''); td(tr, fmt(sumOf(exp)), 'txtnum'); td(tr, '');
   tb.append(tr);
   applySearch(tb);
 });
+live('buh-exp-more', (el) => {
+  el.replaceChildren();
+  const n = buhRows() ? buhExpList().length : 0, inp = buhSearch();
+  if (n <= BUH_LIMIT || (inp && inp.value.trim())) return;
+  const b = document.createElement('button'); b.type = 'button'; b.className = 'btn';
+  b.textContent = buhExpAll ? 'Свернуть список' : 'Показать все ' + n;
+  b.onclick = () => { buhExpAll = !buhExpAll; window.kxRerender(); if (!buhExpAll) { const card = document.getElementById('buh-exp-card'); if (card) card.scrollIntoView({block: 'start'}); } };
+  const s = document.createElement('span'); s.className = 'sub'; s.textContent = buhExpAll ? 'Показаны все ' + n : 'Показаны последние ' + BUH_LIMIT + ' из ' + n;
+  el.append(b, s);
+});
+{ const i = buhSearch(); if (i) i.addEventListener('input', () => { if (rer['buh-exp-rows']) rer['buh-exp-rows'](); if (rer['buh-exp-more']) rer['buh-exp-more'](); }); }
+live('buh-anom-title', (el) => {
+  const g = buhRange(), l = buhAnomList(g);
+  el.textContent = l ? buhFor(g) + (l.length ? ' · ' + l.length : '') : '';
+});
 live('buh-anom', (el) => {
   el.replaceChildren();
-  const an = dash.data('buhanom');
-  if (an.status !== 'ok') return;
-  const m = buhSel(), l = an.data.filter((x) => x.date && x.date.slice(0, 7) === m).sort((a, b) => (a.date < b.date ? -1 : 1));
-  if (!l.length) { const p = document.createElement('p'); p.className = 'empty-msg'; p.textContent = 'За этот месяц расхождений не найдено.'; el.append(p); return; }
+  const g = buhRange(), l = buhAnomList(g);
+  if (!l) return;
+  if (!l.length) { const p = document.createElement('p'); p.className = 'empty-msg'; p.textContent = 'За этот период расхождений не найдено.'; el.append(p); return; }
+  const canSt = !!(window.kxCan && window.kxCan.anom), m = statusMap();
   const tbl = document.createElement('table'); tbl.className = 'cards-m';
-  tbl.innerHTML = '<thead><tr><th>День</th><th>Что</th><th>Уровень</th><th class="num">Сумма</th><th>Подробно</th></tr></thead>';
-  const tb = document.createElement('tbody');
-  l.forEach((x) => {
-    const tr = document.createElement('tr');
-    td(tr, x.key === 'месяц' ? 'месяц' : x.day); td(tr, x.type);
+  tbl.innerHTML = '<thead><tr><th>Что</th><th>Уровень</th><th>День</th><th class="num">Сумма</th><th>Подробно</th>' + (canSt ? '<th>Статус</th>' : '') + '</tr></thead>';
+  const tb = document.createElement('tbody'); if (!buhAnomAll) tb.className = 'lim';
+  l.forEach((x, i) => {
+    const tr = document.createElement('tr'); if (i >= BUH_ANOM_LIMIT) tr.className = 'more';
+    td(tr, x.type, 'lbl');
     const [lt, lc] = LEVEL[x.level] || LEVEL.check; const pl = document.createElement('span'); pl.className = 'pill ' + lc; pl.textContent = lt; tdNode(tr, pl);
-    td(tr, x.amount == null ? '' : fmt(x.amount), 'txtnum'); td(tr, x.text);
+    td(tr, x.key === 'месяц' ? 'месяц' : x.day);
+    td(tr, x.amount == null ? '' : fmt(x.amount), 'txtnum'); td(tr, x.text).classList.add('wide');
+    if (canSt) statusCell(tr, x, m);
     tb.append(tr);
   });
-  tbl.append(tb);
+  tbl.append(tb); labelCards(tbl);
   const sc = document.createElement('div'); sc.className = 'scroll'; sc.append(tbl); el.append(sc);
+  if (l.length > BUH_ANOM_LIMIT) {
+    const w = document.createElement('div'); w.className = 'buh-more noprint';
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'btn';
+    b.textContent = buhAnomAll ? 'Свернуть список' : 'Показать все ' + l.length;
+    b.onclick = () => { buhAnomAll = !buhAnomAll; window.kxRerender(); };
+    const s = document.createElement('span'); s.className = 'sub'; s.textContent = buhAnomAll ? 'Показаны все ' + l.length : 'Показаны первые ' + BUH_ANOM_LIMIT + ' из ' + l.length + ', сначала серьёзные';
+    w.append(b, s); el.append(w);
+  }
 });
+// Excel: расходы, поступления по дням и нестыковки за выбранный период
+{ const bx = document.getElementById('buh-xlsx'); if (bx) bx.onclick = () => {
+  const g = buhRange(); if (!g || !buhRows() || !window.kxXlsx) return;
+  const dfull = (d) => (d ? d.slice(8, 10) + '.' + d.slice(5, 7) + '.' + d.slice(0, 4) : '');
+  const exp = buhOf('out', g).sort((a, b) => ((a.date || '9') < (b.date || '9') ? -1 : (a.date || '9') > (b.date || '9') ? 1 : 0)), inc = buhOf('in', g);
+  const s1 = [['День', 'Контрагент', 'Статья', 'Источник', 'Сумма, сом', 'Примечание']]
+    .concat(exp.map((r) => [r.date ? dfull(r.date) : (r.date_raw || 'без даты'), r.counterparty || '', catName(r.category), srcName(r), +r.amount, r.note || '']), [['Итого', '', '', '', sumOf(exp), '']]);
+  const accs = [...new Set(inc.map(accCol))], days = [...new Set(inc.map((r) => r.date))].sort();
+  const s2 = [['День'].concat(accs, ['Итого, сом'])].concat(days.map((d) => {
+    let s = 0; const row = accs.map((a) => { const rows = inc.filter((r) => r.date === d && accCol(r) === a), v = sumOf(rows); if (rows.length && rows[0].currency === 'KGS') s += v; return v || ''; });
+    return [dfull(d)].concat(row, [s]);
+  }));
+  const s3 = [['День', 'Что', 'Уровень', 'Сумма', 'Подробно']].concat((buhAnomList(g) || []).map((x) => [x.key === 'месяц' ? 'месяц' : dfull(x.date), x.type, (LEVEL[x.level] || LEVEL.check)[0], x.amount == null ? '' : +x.amount, x.text]));
+  window.kxDownload(window.kxXlsx([{name: 'Расходы', rows: s1, widths: [12, 28, 24, 20, 14, 40]}, {name: 'Поступления', rows: s2, widths: [12].concat(accs.map(() => 16), [14])},
+    {name: 'Нестыковки', rows: s3, widths: [12, 28, 12, 14, 90]}]), 'Бухгалтерия K Hotel ' + buhLabel(g) + '.xlsx');
+}; }
 
 const SECTIONS = [['overview', 'Обзор'], ['anom', 'Нестыковки (и сверка смен)'], ['income', 'Поступления'], ['expenses', 'Расходы'], ['avans', 'Авансы и выдачи'], ['buh', 'Бухгалтерия (таблица бухгалтера)'],
   ['week', 'Аналитика: неделя'], ['analytics', 'Аналитика: прогноз и кассиры'], ['rooms', 'Номера'],
@@ -2621,6 +2884,7 @@ dash.draw('cashier-rows', (tb) => {
         const b = el('button', 'ip-d', String(d)); b.type = 'button';
         if (!days.includes(iso)) b.disabled = true;
         if (iso === val) b.classList.add('sel');
+        if (sel.dataset.from && iso >= sel.dataset.from && iso <= sel.dataset.to) b.classList.add('rng');
         if (iso === today()) b.classList.add('now');
         const wd = new Date(iso + 'T00:00:00Z').getUTCDay(); if (wd === 0 || wd === 6) b.classList.add('we');
         b.onclick = () => choose(iso);
@@ -2656,6 +2920,6 @@ dash.draw('cashier-rows', (tb) => {
     if (orig && !window.kxIosHooked) { window.kxIosHooked = true; window.kxRerender = () => { orig(); document.querySelectorAll('.kx select.ios-native').forEach((s) => s.dispatchEvent(new Event('kx-sync'))); }; }
     sel.addEventListener('kx-sync', sync);
   };
-  attach('day-pick', 'day'); attach('rooms-pick', 'day'); attach('tabel-pick', 'month'); attach('pr-pick', 'month'); attach('buh-pick', 'month');
+  attach('day-pick', 'day'); attach('rooms-pick', 'day'); attach('tabel-pick', 'month'); attach('pr-pick', 'month'); attach('buh-pick', 'day');
   dash.onData(() => document.querySelectorAll('.kx select.ios-native').forEach((s) => s.dispatchEvent(new Event('kx-sync'))));
 }
