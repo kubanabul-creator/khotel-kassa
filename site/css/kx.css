@@ -657,3 +657,34 @@ html,body{margin:0;padding:0}
 .kx #tab-buh table.cards-m tbody td.wide,.kx #tab-buh table.cards-m tbody td.stcell{grid-column:1/-1}
 }
 @media print{.kx tbody.lim tr.more{display:table-row!important}.kx #buh-days-card[hidden]{display:none!important}}
+/* Нестыковки: разбор и сообщение сотруднику */
+.kx .iconb{display:inline-grid;place-items:center;width:34px;height:34px;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--muted);cursor:pointer;padding:0;margin-left:4px}
+.kx .iconb svg.i{width:17px;height:17px}
+.kx .iconb:hover,.kx .iconb.on{color:var(--blue);border-color:color-mix(in srgb,var(--blue) 45%,var(--line));background:color-mix(in srgb,var(--blue) 8%,var(--panel))}
+.kx .iconb.done{color:var(--green);border-color:var(--green)}
+.kx .iconb.fail{color:var(--red);border-color:var(--red)}
+.kx .ax-type{white-space:nowrap}
+.kx .ax-act{display:inline-flex;gap:2px;margin-left:8px;vertical-align:middle}
+.kx .ax-act .iconb{width:30px;height:30px;margin:0}
+.kx tr.ax-row > td{background:color-mix(in srgb,var(--blue) 4%,var(--panel))!important;padding:6px 10px 16px!important}
+.kx .ax{position:sticky;left:10px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:14px 22px;white-space:normal;max-width:1100px}
+.kx .ax section{min-width:0}
+.kx .ax h4{display:flex;align-items:center;gap:8px;margin:6px 0 8px;font-size:13px;font-weight:700;color:var(--ink)}
+.kx .ax h4 svg.i{width:16px;height:16px;color:var(--blue)}
+.kx .ax p{margin:0;line-height:1.5}
+.kx .ax-chain{display:grid;gap:2px;font-variant-numeric:tabular-nums}
+.kx .ax-step{display:flex;justify-content:space-between;gap:12px;padding:5px 0;border-bottom:1px dashed var(--line)}
+.kx .ax-step b{white-space:nowrap}
+.kx .ax-step.plus b{color:var(--green)}
+.kx .ax-step.minus b{color:var(--red)}
+.kx .ax-step.total{border-bottom:2px solid var(--ink);font-weight:700}
+.kx .ax-step.rec b{color:var(--orange)}
+.kx .ax-ops{list-style:none;margin:0;padding:0;display:grid;gap:4px}
+.kx .ax-ops li{display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:8px;align-items:baseline}
+.kx .ax-ops .ax-n{color:var(--muted);font-size:12px;text-align:right}
+.kx .ax-ops b{font-variant-numeric:tabular-nums;white-space:nowrap}
+.kx .ax-ops b.pos{color:var(--green)}.kx .ax-ops b.neg{color:var(--red)}
+.kx .ax-hints{margin:0;padding-left:18px;display:grid;gap:6px;line-height:1.45}
+.kx .ax-msg{white-space:pre-wrap;font:inherit;font-size:13.5px;line-height:1.5;margin:0 0 10px;padding:10px 12px;border-radius:12px;background:var(--panel);border:1px dashed var(--line);user-select:text}
+.kx .ax-copy{display:inline-flex;align-items:center;gap:8px}
+@media print{.kx tr.ax-row{display:none}}

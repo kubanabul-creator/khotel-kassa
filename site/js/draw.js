@@ -200,7 +200,13 @@ const ICON = {
   box: '<path d="M21 8l-9-5-9 5 9 5 9-5z"/><path d="M3 8v8l9 5 9-5V8"/><path d="M12 13v8"/>',
   undo: '<path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 3v6h6"/>',
   coins: '<circle cx="9" cy="9" r="6"/><path d="M15.5 9.3a6 6 0 1 1-6.2 6.2"/>',
-  alert: '<path d="M12 3.5l9.5 16.5h-19z"/><path d="M12 10v4.5M12 17.5h.01"/>'
+  alert: '<path d="M12 3.5l9.5 16.5h-19z"/><path d="M12 10v4.5M12 17.5h.01"/>',
+  calc: '<rect x="5" y="3" width="14" height="18" rx="2.5"/><path d="M8 7h8M8 11h2M12 11h2M8 15h2M12 15h2M16 11v4"/>',
+  list: '<path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/>',
+  bulb: '<path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/>',
+  chat: '<path d="M4 5h16v11H9l-5 4z"/>',
+  copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>',
+  info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5h.01"/>'
 };
 const svgIcon = (name) => {
   const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -920,6 +926,160 @@ const statusCell = (tr, x, m) => {
   });
   c.append(sel); tr.append(c);
 };
+// ===== Разбор нестыковки: откуда цифра, почему не сходится, возможные причины, сообщение сотруднику =====
+const anomOpen = new Set();
+const xCtx = (sheet) => {
+  const sd = dash.data('shifts'), od = dash.data('ops');
+  if (sd.status !== 'ok' || !sheet) return null;
+  const all = sd.data.slice().sort((a, b) => (a.date + a.shift < b.date + b.shift ? -1 : 1));
+  const i = all.findIndex((s) => s.sheet === sheet);
+  if (i < 0) return null;
+  const ops = od.status === 'ok' ? od.data.filter((o) => o.sheet === sheet).sort((a, b) => a.row_no - b.row_no || (a.kind < b.kind ? -1 : 1)) : [];
+  return {s: all[i], prev: all[i - 1] || null, next: all[i + 1] || null, ops};
+};
+const xRoom = (o) => { const m = String(o.item || '').match(/^\d{3}/); return m ? m[0] : ''; };
+const xCur = (o) => (o.currency === 'KGS' ? '' : ' ' + (o.currency === 'USD' ? '$' : o.currency));
+const xOp = (o) => 'строка ' + o.row_no + ': ' + String(o.category || o.kind).toLowerCase() + (xRoom(o) ? ', номер ' + xRoom(o) : '') + ', ' + fmt(o.amount) + xCur(o);
+const xName = (w) => { const n = String(w || '').trim().split(/\s+/)[0]; if (!n) return 'Коллеги'; return n === n.toUpperCase() ? n[0] + n.slice(1).toLowerCase() : n; };
+const xRows = (text) => { const m = String(text || '').match(/Строк[аи] ([\d, ]+)/); return m ? m[1].split(/[, ]+/).filter(Boolean).map(Number) : []; };
+const ASK = {
+  'Двойная запись': 'Это одна оплата или две разные? Если одна, уберите, пожалуйста, лишнюю запись.',
+  'Наличные или QR?': 'Как на самом деле заплатил гость: наличными или по QR? Исправьте, пожалуйста, колонку.',
+  'Безнал без банка': 'На какой банк пришла оплата (Оптима, MBank, Бакай или другой)? Впишите, пожалуйста, в лист, чтобы сверить с выпиской.',
+  'Возможный повтор': 'Это две разные оплаты или одна записана дважды?',
+  'Расход без описания': 'Напишите, пожалуйста, на что потратили и кто получил деньги. Если есть чек, пришлите фото.',
+  'Крупный расход': 'Что купили на эту сумму? Пришлите, пожалуйста, фото чека или накладной.',
+  'Смена не принята': 'Отметьте, пожалуйста, в листе, кто принял смену («Принял»).',
+  'Нет листа смены': 'Кто работал в эту смену? Заполните, пожалуйста, лист кассы.',
+  'На QR директора': ''
+};
+// Разбор: {chain: [[подпись, сумма, вид]], rows: [строки смены], why, hints: [], ask, head}
+const explainAnom = (x) => {
+  const c = xCtx(x.sheet), r = {chain: [], rows: [], why: x.text || '', hints: [], ask: ASK[x.type] != null ? ASK[x.type] : 'Проверьте, пожалуйста, и напишите, в чём дело.', head: x.type.toLowerCase()};
+  if (!c) return r;
+  const s = c.s, cashK = c.ops.filter((o) => o.method === 'Наличные' && o.currency === 'KGS');
+  const cashChain = () => {
+    const inn = cashK.filter((o) => o.kind === 'Приход'), out = cashK.filter((o) => o.kind === 'Расход');
+    r.chain = [['Приняли на начало смены' + (c.prev ? ' (от смены ' + c.prev.key + ')' : ''), +s.start_kgs],
+      ['Приход наличными' + (inn.length ? ' (строк: ' + inn.length + ')' : ''), +s.cash_in, 'plus'],
+      ['Расход наличными' + (out.length ? ' (строк: ' + out.length + ')' : ''), -s.cash_out, 'minus'],
+      ['По расчёту должно быть в кассе', +s.calc_kgs, 'total'],
+      ['Записано в строке «Остаток»', s.rec_kgs == null ? null : +s.rec_kgs, 'rec']];
+    r.rows = inn.concat(out);
+    r.calc = 'приняли ' + fmt(s.start_kgs) + ' + приход наличными ' + fmt(s.cash_in) + ' − расход наличными ' + fmt(s.cash_out) + ' = ' + fmt(s.calc_kgs) + ' сом';
+  };
+  const nx = c.next;
+  if (['Недостача', 'Излишек', 'Остаток не вписан', 'Остаток не записан', 'Минус в кассе'].includes(x.type)) {
+    cashChain();
+    const rec = s.rec_kgs == null ? 0 : +s.rec_kgs, d = rec - +s.calc_kgs, a = Math.abs(d);
+    if (x.type === 'Минус в кассе') {
+      r.why = 'По строкам смены выдано больше, чем было в кассе: расчётный остаток ' + fmt(s.calc_kgs) + ' сом. Так не бывает, значит какой-то приход наличными не записан или расход записан лишний.';
+      r.ask = 'Проверьте, пожалуйста, не пропущен ли приход наличными и нет ли лишнего расхода.';
+      r.head = 'выдано больше, чем было в кассе';
+    } else if (rec === 0 && +s.calc_kgs > 0) {
+      r.why = 'В строке «Остаток» ' + (s.rec_kgs == null ? 'пусто' : 'записано 0') + ', а по расчёту в кассе должно быть ' + fmt(s.calc_kgs) + ' сом. Отчёт сравнивает эти две цифры, поэтому видит расхождение на всю сумму.';
+      if (nx && Math.abs(+nx.start_kgs - +s.calc_kgs) < 1) r.hints.push('Следующая смена ' + nx.key + ' начала ровно с ' + fmt(nx.start_kgs) + ' сом. Значит, деньги передали, а остаток просто не вписали.');
+      else if (nx) r.hints.push('Следующая смена ' + nx.key + ' начала с ' + fmt(nx.start_kgs) + ' сом, а не с ' + fmt(s.calc_kgs) + '. Кассу нужно пересчитать.');
+      else r.hints.push('Следующей смены в таблице ещё нет: возможно, смена не закрыта и остаток впишут позже.');
+      r.ask = 'Впишите, пожалуйста, остаток в лист ' + x.key + ' и отметьте «Принял(а)». Если в кассе на самом деле другая сумма, напишите сколько.';
+      r.head = 'в строке «Остаток» записано 0, а по расчёту должно быть ' + fmt(s.calc_kgs) + ' сом';
+    } else {
+      r.why = 'По расчёту в кассе должно быть ' + fmt(s.calc_kgs) + ' сом, а записано ' + fmt(rec) + ' сом. ' + (d < 0 ? 'Не хватает ' : 'Лишние ') + fmt(a) + ' сом.';
+      if (nx && Math.abs(+nx.start_kgs - rec) < 1) r.hints.push('Следующая смена ' + nx.key + ' приняла ' + fmt(nx.start_kgs) + ' сом, столько же, сколько записано. Значит, на руках действительно ' + (d < 0 ? 'меньше' : 'больше') + ' расчётного.');
+      else if (nx && Math.abs(+nx.start_kgs - +s.calc_kgs) < 1) r.hints.push('Следующая смена ' + nx.key + ' приняла ' + fmt(nx.start_kgs) + ' сом, ровно по расчёту. Похоже, ошибка только в строке «Остаток», а деньги на месте.');
+      c.ops.filter((o) => o.currency === 'KGS' && Math.abs(+o.amount - a) < 1).forEach((o) => {
+        if (o.method === 'Наличные' && o.kind === 'Приход' && d < 0) r.hints.push('Разница равна приходу (' + xOp(o) + '). Возможно, гость заплатил картой, а записано наличными, или деньги не положили в кассу.');
+        else if (o.method === 'Наличные' && o.kind === 'Расход' && d < 0) r.hints.push('Разница равна расходу (' + xOp(o) + '). Возможно, деньги выдали два раза, а записали один.');
+        else if (o.method === 'Наличные' && o.kind === 'Расход' && d > 0) r.hints.push('Разница равна расходу (' + xOp(o) + '). Возможно, расход записан, но деньги из кассы не выдавали.');
+        else if (o.method !== 'Наличные' && o.kind === 'Приход' && d > 0) r.hints.push('Разница равна оплате картой или QR (' + xOp(o) + '). Возможно, гость заплатил наличными, а записано картой.');
+      });
+      if (a < 100) r.hints.push('Разница маленькая: скорее всего, сдача или округление.');
+      else if (a % 500 === 0) r.hints.push(d < 0 ? 'Сумма круглая: часто так бывает, когда деньги выдали (аванс, закуп, такси) и не записали.' : 'Сумма круглая: возможно, не записан приход наличными.');
+      if (!r.hints.length) r.hints.push('Явной причины в листе нет. Нужно пересчитать кассу и проверить строки смены.');
+      r.ask = d < 0 ? 'Напишите, пожалуйста, куда ушли ' + fmt(a) + ' сом: выдача не записана, сдача, ошибка в подсчёте? Пересчитайте кассу.' : 'Откуда лишние ' + fmt(a) + ' сом: не записан приход или не выдана сдача? Напишите, пожалуйста.';
+      r.head = (d < 0 ? 'не хватает ' : 'лишние ') + fmt(a) + ' сом';
+    }
+  } else if (x.type === 'Передача смены' && nx) {
+    const close = s.rec_kgs == null ? +s.calc_kgs : +s.rec_kgs, d = +nx.start_kgs - close;
+    r.chain = [['Сдали в конце смены ' + s.key + ' (строка «Остаток»)', close, 'total'], ['Приняли на начало смены ' + nx.key, +nx.start_kgs, 'rec']];
+    r.why = 'Смена ' + s.key + ' записала в конце ' + fmt(close) + ' сом, а смена ' + nx.key + ' начала с ' + fmt(nx.start_kgs) + ' сом. Разница ' + fmt(Math.abs(d)) + ' сом ' + (d < 0 ? 'пропала при передаче.' : 'появилась при передаче.');
+    r.hints.push('Обычно так бывает, если при передаче кто-то взял деньги и не записал, или одна из смен ошиблась в подсчёте.');
+    r.ask = 'Сколько было в кассе при передаче смены? Пересчитайте, пожалуйста, вместе с ' + xName(nx.handed_by || s.taken_by) + ' и напишите.';
+    r.head = 'при передаче смены разница ' + fmt(Math.abs(d)) + ' сом';
+  } else if (x.type === 'Итог карт не сходится') {
+    const cards = c.ops.filter((o) => o.method !== 'Наличные' && o.kind === 'Приход');
+    r.rows = cards;
+    r.chain = [['Сумма строк с оплатой картой и QR', +s.card, 'total'], ['Записано в итоге карт', s.rec_card == null ? null : +s.rec_card, 'rec']];
+    const a = Math.abs((+s.rec_card || 0) - +s.card);
+    r.why = 'Итог по картам в листе не совпадает с суммой строк, где оплата картой или QR. Разница ' + fmt(a) + ' сом.';
+    cards.filter((o) => Math.abs(+o.amount - a) < 1).forEach((o) => r.hints.push('Разница равна строке (' + xOp(o) + '): возможно, она не вошла в итог или записана лишняя.'));
+    r.ask = 'Какая сумма правильная? Сверьте, пожалуйста, с чеком терминала и исправьте итог или строки.';
+    r.head = 'итог карт не сходится на ' + fmt(a) + ' сом';
+  } else if (x.type === 'Доллары не сходятся') {
+    r.rows = c.ops.filter((o) => o.currency === 'USD');
+    r.chain = [['Приняли долларов на начало', +s.start_usd], ['Приход долларов', +s.usd_in, 'plus'], ['Расход долларов', -s.usd_out, 'minus'],
+      ['По расчёту должно быть', +s.calc_usd, 'total'], ['Записано', s.rec_usd == null ? null : +s.rec_usd, 'rec']];
+    r.unit = '$';
+    r.ask = 'Сколько долларов было в кассе на конец смены? Если был обмен или сдача гостю, напишите, пожалуйста.';
+  } else {
+    const nums = x.rows && x.rows.length ? x.rows : xRows(x.text);
+    r.rows = c.ops.filter((o) => nums.includes(o.row_no));
+  }
+  return r;
+};
+const anomMsg = (x, r) => {
+  const L = [xName(x.who) + ', вопрос по кассе.', 'Смена ' + x.key + ': ' + r.head + '.'];
+  if (r.calc) L.push('Как посчитано: ' + r.calc + (r.chain.length > 4 && r.chain[4][1] != null ? ', а в строке «Остаток» записано ' + fmt(r.chain[4][1]) + ' сом.' : '.'));
+  else if (r.why && r.why !== r.head) L.push(r.why);
+  if (r.rows.length && !r.calc) L.push('Строки: ' + r.rows.map(xOp).join('; ') + '.');
+  if (r.hints[0]) L.push(r.hints[0]);
+  if (r.ask) L.push(r.ask);
+  return L.join('\n');
+};
+const anomCopy = async (text, btn) => {
+  let ok = false;
+  try { await navigator.clipboard.writeText(text); ok = true; } catch (e) {
+    const t = document.createElement('textarea'); t.value = text; t.style.position = 'fixed'; t.style.opacity = '0'; document.body.append(t); t.select();
+    try { ok = document.execCommand('copy'); } catch (er) {} t.remove();
+  }
+  if (btn) { btn.classList.add(ok ? 'done' : 'fail'); btn.title = ok ? 'Скопировано, вставьте в WhatsApp' : 'Не удалось скопировать: выделите текст вручную'; setTimeout(() => { btn.classList.remove('done', 'fail'); btn.title = 'Скопировать сообщение сотруднику'; }, 1800); }
+  return ok;
+};
+const anomDetail = (x, cols) => {
+  const r = explainAnom(x), msg = anomMsg(x, r);
+  const tr = document.createElement('tr'); tr.className = 'ax-row';
+  const c = document.createElement('td'); c.colSpan = cols; tr.append(c);
+  const box = document.createElement('div'); box.className = 'ax'; c.append(box);
+  const sec = (title, icon) => { const s = document.createElement('section'); const h = document.createElement('h4'); h.append(svgIcon(icon), document.createTextNode(title)); s.append(h); box.append(s); return s; };
+  if (r.chain.length) {
+    const s = sec('Откуда эта цифра', 'calc');
+    const ol = document.createElement('div'); ol.className = 'ax-chain';
+    r.chain.forEach(([lb, v, kind]) => {
+      const row = document.createElement('div'); row.className = 'ax-step' + (kind ? ' ' + kind : '');
+      const a = document.createElement('span'); a.textContent = lb;
+      const b = document.createElement('b'); b.textContent = v == null ? 'не записано' : (v > 0 && kind === 'plus' ? '+' : v < 0 ? '−' : '') + fmt(Math.abs(v)) + ' ' + (r.unit || 'сом');
+      row.append(a, b); ol.append(row);
+    });
+    s.append(ol);
+  }
+  if (r.rows.length) {
+    const s = sec('Строки смены ' + x.key, 'list');
+    const ul = document.createElement('ul'); ul.className = 'ax-ops';
+    r.rows.forEach((o) => { const li = document.createElement('li'); const sg = o.kind === 'Расход' ? '−' : '+';
+      li.innerHTML = '<span class="ax-n"></span><span class="ax-t"></span><b></b>';
+      li.children[0].textContent = o.row_no; li.children[1].textContent = String(o.category || o.kind) + (xRoom(o) ? ', номер ' + xRoom(o) : '') + ' · ' + (o.method === 'Наличные' ? 'наличные' : 'карта/QR' + (o.channel && o.channel !== 'Не указан' ? ', ' + o.channel : ''));
+      li.children[2].textContent = sg + fmt(o.amount) + xCur(o); li.children[2].className = o.kind === 'Расход' ? 'neg' : 'pos'; ul.append(li); });
+    s.append(ul);
+  }
+  const w = sec('Почему это нестыковка', 'alert'); const pw = document.createElement('p'); pw.textContent = r.why; w.append(pw);
+  if (r.hints.length) { const h = sec('Возможные причины', 'bulb'); const ul = document.createElement('ul'); ul.className = 'ax-hints'; r.hints.forEach((t) => { const li = document.createElement('li'); li.textContent = t; ul.append(li); }); h.append(ul); }
+  const m = sec('Сообщение сотруднику', 'chat');
+  const pre = document.createElement('pre'); pre.className = 'ax-msg'; pre.textContent = msg; m.append(pre);
+  const bt = document.createElement('button'); bt.type = 'button'; bt.className = 'btn primary ax-copy'; bt.append(svgIcon('copy'), document.createTextNode('Скопировать для WhatsApp'));
+  bt.onclick = async () => { const ok = await anomCopy(msg); bt.lastChild.textContent = ok ? 'Скопировано ✓' : 'Выделите текст и скопируйте'; setTimeout(() => { bt.lastChild.textContent = 'Скопировать для WhatsApp'; }, 1800); };
+  m.append(bt);
+  return {tr, msg, box};
+};
 live('anom-rows', (tb) => {
   tb.replaceChildren();
   const all = anomAll(), m = statusMap();
@@ -928,13 +1088,27 @@ live('anom-rows', (tb) => {
     && (anomStatus === 'Все' || (anomStatus === 'Не разобрано' ? !stOf(x, m) : stOf(x, m) === anomStatus)));
   if (!l.length) { const tr = document.createElement('tr'); td(tr, all.length ? 'Нет нестыковок с таким фильтром.' : 'За этот период нестыковок не найдено.', 'ok').colSpan = 8; tb.append(tr); return; }
   l.forEach((x) => {
+    const oid = x.k || String(x.id), open = anomOpen.has(oid);
     const tr = document.createElement('tr'); tr.dataset.key = String(x.id);
     if (x.level === 'info') tr.className = 'aside';
     const [lt, lc] = LEVEL[x.level] || LEVEL.check;
     const pill = document.createElement('span'); pill.className = 'pill ' + lc; pill.textContent = lt;
     tdNode(tr, pill); statusCell(tr, x, m); td(tr, x.day, 'lbl'); td(tr, x.key); tdNode(tr, x.who ? person(x.who) : document.createTextNode(''));
-    td(tr, x.type); td(tr, x.text).classList.add('atext'); td(tr, x.amount, 'num');
+    const tcell = td(tr, x.type); tcell.classList.add('ax-type');
+    td(tr, x.text).classList.add('atext'); td(tr, x.amount, 'num');
+    const act = document.createElement('span'); act.className = 'ax-act noprint';
+    const more = document.createElement('button'); more.type = 'button'; more.className = 'iconb' + (open ? ' on' : ''); more.append(svgIcon('info'));
+    more.title = open ? 'Скрыть разбор' : 'Подробный разбор: откуда цифра и почему'; more.setAttribute('aria-label', more.title); more.setAttribute('aria-expanded', String(open));
+    more.onclick = () => { if (anomOpen.has(oid)) anomOpen.delete(oid); else anomOpen.add(oid); window.kxRerender(); };
+    const cp = document.createElement('button'); cp.type = 'button'; cp.className = 'iconb'; cp.append(svgIcon('copy'));
+    cp.title = 'Скопировать сообщение сотруднику'; cp.setAttribute('aria-label', cp.title);
+    cp.onclick = () => anomCopy(anomMsg(x, explainAnom(x)), cp);
+    act.append(more, cp); tcell.append(act);
     tb.append(tr);
+    if (open) {
+      const d = anomDetail(x, 8); d.tr.dataset.key = String(x.id) + '-x'; tb.append(d.tr);
+      requestAnimationFrame(() => { const sc = tb.closest('.scroll'); if (sc) d.box.style.width = Math.max(260, sc.clientWidth - 24) + 'px'; });
+    }
   });
   applySearch(tb);
 });
