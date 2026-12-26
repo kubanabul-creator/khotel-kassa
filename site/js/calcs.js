@@ -472,7 +472,8 @@ dash.calc('anom', {
       (s.notes || '').split('; ').filter(Boolean).forEach((n) => {
         const rm = n.match(/^Строка (\d+)/);
         base.k = 'S|' + s.sheet + '|' + (rm ? 'row' + rm[1] + '|' : '') + n.replace(/[\d\s\u00a0,.-]+/g, '').slice(0, 24);
-        if (/^Остаток KGS не записан/.test(n)) add(Object.assign({}, base, {group: 'Касса', type: 'Остаток не записан', level: 'error', text: n}));
+        const open = s.date >= window.kxToday(); // смена сегодняшняя или завтрашняя: остаток впишут, когда её закроют
+        if (/^Остаток KGS не записан/.test(n)) add(Object.assign({}, base, {group: 'Касса', type: 'Остаток не записан', level: open ? 'check' : 'error', text: n + (open ? '. Смена ещё не закрыта.' : '')}));
         else if (/^Остаток KGS/.test(n) && unfilled) add(Object.assign({}, base, {group: 'Касса', type: 'Остаток не вписан', level: 'check', amount: +s.calc_kgs,
           text: 'В строке «Остаток» записано 0, а по расчёту в кассе ' + f0(s.calc_kgs) + ' сом. ' + (handedOk ? 'Следующая смена приняла ровно ' + f0(nx.start_kgs) + ' сом: деньги, скорее всего, на месте.'
             : nx ? 'Следующая смена приняла ' + f0(nx.start_kgs) + ' сом.' : 'Следующей смены ещё нет: возможно, смена не закрыта.')}));
@@ -718,6 +719,10 @@ dash.calc('payanom', {
   }
 });
 
+// Запись бухгалтера в листе «Расходы», которая не расход: деньги перешли из кассы в сейф или обратно, размен, сдача.
+// То же правило, что NOT_COST на вкладке «Расходы»: в суммы расходов такие записи не входят.
+window.kxBuhMove = (r) => r.kind === 'out' && (/инкас|размен|конверт|^\s*сдача/i.test(r.category || '') || /^\s*(сдача|размен|конверт)/i.test(r.counterparty || '') || /возврат в кассу/i.test(r.note || ''));
+
 // Таблица бухгалтера «Расходы и Доходы»: сверка с кассой ресепшена и внутри самой таблицы
 dash.calc('buhanom', {
   title: 'Бухгалтерия: нестыковки',
@@ -776,15 +781,16 @@ dash.calc('buhanom', {
     }
     // 3. Расход «из кассы» есть у бухгалтера, но не найден в кассе ресепшена (±3 дня, та же сумма)
     const NOT = ['Инкассация', 'Сдача гостю', 'Размен валюты'];
+    const unitOf = (r) => (r.currency === 'USD' ? ' $' : ' сом');
     const near = (a, b2) => Math.abs((new Date(a) - new Date(b2)) / 864e5) <= 3;
     exp.filter((r) => /касс/i.test(r.account || '') && r.date).forEach((r) => {
-      const same = ops.filter((o) => o.kind === 'Расход' && Math.abs(+o.amount_kgs - +r.amount) < 0.5 && near(o.date, r.date));
-      const real = same.filter((o) => !NOT.includes(o.category));
+      const same = ops.filter((o) => o.kind === 'Расход' && o.currency === r.currency && Math.abs(+o.amount - +r.amount) < 0.5 && near(o.date, r.date));
+      const real = window.kxBuhMove(r) ? same : same.filter((o) => !NOT.includes(o.category));
       if (real.length) return;
       const what = [r.category, r.note].filter(Boolean).join(', ');
       add({k: 'B|kassa|' + r.id + '|' + r.amount, date: r.date, day: dm(r.date), key: 'Касса', amount: +r.amount, who: r.counterparty || '',
         type: same.length ? 'В кассе записано иначе' : 'Расхода нет в кассе',
-        text: f0(r.amount) + ' сом (' + (what || 'без описания') + '): ' + (same.length
+        text: f0(r.amount) + unitOf(r) + ' (' + (what || 'без описания') + '): ' + (same.length
           ? 'в кассе ресепшена эта сумма записана как «' + same[0].category + '» (' + dm(same[0].date) + '), а у бухгалтера как расход.'
           : 'у бухгалтера записано «из кассы», а в кассе ресепшена такой выдачи нет.')});
     });
@@ -795,17 +801,17 @@ dash.calc('buhanom', {
       const base = {date: d, day: r.date ? dm(r.date) : r.month.slice(5) + '.' + r.month.slice(0, 4), key: r.account || '', amount: +r.amount, who: r.counterparty || ''};
       if (!r.date || /дата не указана|не разобрана/.test(r.note || ''))
         add(Object.assign({}, base, {k: 'B|nodate|' + r.id + '|' + r.amount, key: r.date ? (r.account || '') : 'месяц', type: 'Расход без даты',
-          text: f0(r.amount) + ' сом, ' + (r.category || 'без статьи') + (r.date ? ': дата не указана, взята из строки выше (' + dm(r.date) + ').' : ': вместо даты написано «' + (r.date_raw || '') + '».')}));
-      if (+r.amount >= 5000 && !r.counterparty && !(r.note || '').replace(/;?\s*дата не указана.*$/, '').trim())
+          text: f0(r.amount) + unitOf(r) + ', ' + (r.category || 'без статьи') + (r.date ? ': дата не указана, взята из строки выше (' + dm(r.date) + ').' : ': вместо даты написано «' + (r.date_raw || '') + '».')}));
+      if (r.currency === 'KGS' && +r.amount >= 5000 && !r.counterparty && !(r.note || '').replace(/;?\s*дата не указана.*$/, '').trim())
         add(Object.assign({}, base, {k: 'B|nowho|' + r.id + '|' + r.amount, level: +r.amount >= 20000 ? 'error' : 'check', type: 'Расход без описания',
           text: f0(r.amount) + ' сом, «' + (r.category || 'без статьи') + '»: не указано, кому и за что.'}));
     });
     // 5. Одна и та же запись дважды
     const seen = new Map();
     exp.forEach((r) => {
-      const key = [r.date, r.amount, (r.counterparty || '').toLowerCase(), (r.category || '').toLowerCase()].join('|');
+      const key = [r.date, r.amount, ...(r.currency === 'KGS' ? [] : [r.currency]), (r.counterparty || '').toLowerCase(), (r.category || '').toLowerCase()].join('|');
       if (seen.has(key)) add({k: 'B|dup|' + key, date: r.date, day: dm(r.date), key: r.account || '', amount: +r.amount, who: r.counterparty || '',
-        type: 'Двойная запись', text: f0(r.amount) + ' сом, «' + (r.category || '') + '»: записано два раза в один день (строки ' + seen.get(key).row_no + ' и ' + r.row_no + ').'});
+        type: 'Двойная запись', text: f0(r.amount) + unitOf(r) + ', «' + (r.category || '') + '»: записано два раза в один день (строки ' + seen.get(key).row_no + ' и ' + r.row_no + ').'});
       else seen.set(key, r);
     });
     return out;

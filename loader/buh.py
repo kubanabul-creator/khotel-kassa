@@ -1,9 +1,13 @@
 """Google-таблица бухгалтера «Расходы и Доходы».
 
-Лист «Расходы»: три блока по 6 колонок рядом (A–F, G–L, M–R):
+Лист «Расходы»: три блока рядом, в каждом 6 колонок:
 Дата | Сумма | Контрагент | Назначение | Источник | Примечания.
+Между блоками бывают пустые колонки (с декабря 2026 блоки стоят в A–F, H–M, O–T), поэтому начало блока
+ищется по заголовку «Дата | Сумма», а не по номеру колонки.
 Обычно блок 1 — расходы учредителя и банков, блок 2 — касса ресепшена, блок 3 — сейф бухгалтера,
 но источник берётся из колонки «Источник» каждой строки.
+Если ниже в колонках блока заголовок повторяется, дальше лежит копия таблицы: она не читается, иначе расходы удвоятся.
+Сумма бывает в долларах или смешанной: «400$», «27200+300$». Доллары — отдельная строка с currency = USD.
 Дата бывает «04.11.2026», «18.10.26», «9.12.26», словом («ноябрь») или пустой — тогда берётся дата строки выше,
 а в примечание попадает пометка.
 
@@ -29,6 +33,24 @@ def _num(v):
         return float(s)
     except ValueError:
         return None
+
+
+def _money(v):
+    """«27200+300$» -> [(27200.0, 'KGS'), (300.0, 'USD')]; [] — пусто или не разобрать."""
+    out = []
+    for p in re.sub(r"\s+", "", str(v or "")).split("+"):
+        cur = "USD" if re.search(r"\$|usd", p, re.I) else "KGS"
+        n = _num(re.sub(r"\$|usd", "", p, flags=re.I))
+        if n is None:
+            return []
+        out.append((n, cur))
+    return out
+
+
+def _starts(head):
+    """Колонки, с которых начинаются блоки: «Дата», а справа от неё «Сумма»."""
+    h = [str(x).strip().lower().rstrip(":") for x in head]
+    return [i for i in range(len(h) - 1) if h[i] == "дата" and h[i + 1] == "сумма"]
 
 
 def _txt(v):
@@ -63,13 +85,21 @@ def fetch(s, sheet_id):
 def parse_expenses(values, today=None):
     today = today or date.today()
     out = []
-    width = max((len(r) for r in values[:1]), default=18)
-    for b, c0 in enumerate(range(0, max(width, 18), 6), 1):
+    if not values:
+        return out
+    starts = _starts(values[0])
+    if not starts:
+        # Лучше остановиться и оставить в базе прошлые данные, чем молча потерять расходы
+        raise ValueError("в листе «Расходы» не найден заголовок «Дата | Сумма»")
+    for b, c0 in enumerate(starts, 1):
         prev = None
         for i, r in enumerate(values[1:], 2):
             r = [str(x) for x in r] + [""] * (c0 + 7)
-            raw, amt = r[c0].strip(), _num(r[c0 + 1])
-            if amt is None or amt == 0:
+            raw = r[c0].strip()
+            if r[c0 + 1].strip().lower() == "сумма":
+                break
+            parts = [(n, cur) for n, cur in _money(r[c0 + 1]) if n]
+            if not parts:
                 continue
             d, month, notes = _date(raw), None, []
             if d:
@@ -88,13 +118,14 @@ def parse_expenses(values, today=None):
             if d and not month:
                 month = d.strftime("%Y-%m")
             note = _txt(r[c0 + 5])
-            out.append({
-                "id": "out|%d|%d" % (b, i), "kind": "out", "block": b, "row_no": i,
-                "date": d.isoformat() if d else None, "date_raw": raw or None, "month": month,
-                "amount": round(amt, 2), "currency": "KGS", "account": _txt(r[c0 + 4]),
-                "counterparty": _txt(r[c0 + 2]), "category": _txt(r[c0 + 3]),
-                "note": "; ".join([x for x in [note] + notes if x]) or None,
-            })
+            for amt, cur in parts:
+                out.append({
+                    "id": "out|%d|%d%s" % (b, i, "" if cur == "KGS" else "$"), "kind": "out", "block": b, "row_no": i,
+                    "date": d.isoformat() if d else None, "date_raw": raw or None, "month": month,
+                    "amount": round(amt, 2), "currency": cur, "account": _txt(r[c0 + 4]),
+                    "counterparty": _txt(r[c0 + 2]), "category": _txt(r[c0 + 3]),
+                    "note": "; ".join([x for x in [note] + notes if x]) or None,
+                })
     return out
 
 

@@ -306,6 +306,19 @@ def end_row(cells):
     return r
 
 
+def closing(cells, stop):
+    """Где на листе записан остаток: (строка сумм, колонка USD, строка «Сдал(а)»).
+
+    До 18.12.2026 суммы стояли строкой ниже надписи об остатке (сомы в B, доллары в D), с 18.12.2026 В —
+    в самой строке с надписью (сомы в B, доллары в C). На листе 18.12.2026 А строка старая, а доллары уже в C:
+    поэтому колонка долларов берётся по подписи «USD», а если подписи нет — это C.
+    """
+    label = lambda r: text(cells.get((r, 1))).strip().lower()
+    row = stop if label(stop + 1).startswith("сдал") else stop + 1
+    head = [c for c in range(2, 6) if text(cells.get((stop, c))).strip().upper() == "USD"]
+    return row, (head[0] if head and row != stop else 3), row + 1
+
+
 def parse(api):
     sheets = []
     for sh in api.get("sheets", []):
@@ -367,8 +380,10 @@ def parse(api):
         def ssum(pred):
             return sum(x["amount"] for x in mine if pred(x))
 
+        rec_row, usd_col, handed_row = closing(s["cells"], stop)
+
         def rec(c):
-            v = g(stop + 1, c)
+            v = g(rec_row, c)
             return None if v is None or v == "" else num(v)
 
         start_kgs, start_usd = num(g(6, 2)), num(g(6, 3))
@@ -381,8 +396,8 @@ def parse(api):
             usd_rate=usd_rate, eur_rate=eur_rate,
             start_kgs=start_kgs, cash_in=cash_in_v, cash_out=cash_out_v, calc_kgs=start_kgs + cash_in_v - cash_out_v,
             rec_kgs=rec(2), card=ssum(lambda x: x["method"] == "Карта/QR"), rec_card=rec(6),
-            start_usd=start_usd, usd_in=usd_in, usd_out=usd_out, calc_usd=start_usd + usd_in - usd_out, rec_usd=rec(4),
-            handed_by=person(g(stop + 2, 2)), taken_by=person(g(stop + 3, 2)), row_notes=row_notes))
+            start_usd=start_usd, usd_in=usd_in, usd_out=usd_out, calc_usd=start_usd + usd_in - usd_out, rec_usd=rec(usd_col),
+            handed_by=person(g(handed_row, 2)), taken_by=person(g(handed_row + 1, 2)), row_notes=row_notes))
 
     for i, s in enumerate(shifts):
         notes = []

@@ -982,7 +982,7 @@ const explainAnom = (x) => {
       else if (nx) r.hints.push('Следующая смена ' + nx.key + ' начала с ' + fmt(nx.start_kgs) + ' сом, а не с ' + fmt(s.calc_kgs) + '. Кассу нужно пересчитать.');
       else r.hints.push('Следующей смены в таблице ещё нет: возможно, смена не закрыта и остаток впишут позже.');
       r.ask = 'Впишите, пожалуйста, остаток в лист ' + x.key + ' и отметьте «Принял(а)». Если в кассе на самом деле другая сумма, напишите сколько.';
-      r.head = 'в строке «Остаток» записано 0, а по расчёту должно быть ' + fmt(s.calc_kgs) + ' сом';
+      r.head = 'в строке «Остаток» ' + (s.rec_kgs == null ? 'пусто' : 'записано 0') + ', а по расчёту должно быть ' + fmt(s.calc_kgs) + ' сом';
     } else {
       r.why = 'По расчёту в кассе должно быть ' + fmt(s.calc_kgs) + ' сом, а записано ' + fmt(rec) + ' сом. ' + (d < 0 ? 'Не хватает ' : 'Лишние ') + fmt(a) + ' сом.';
       if (nx && Math.abs(+nx.start_kgs - rec) < 1) r.hints.push('Следующая смена ' + nx.key + ' приняла ' + fmt(nx.start_kgs) + ' сом, столько же, сколько записано. Значит, на руках действительно ' + (d < 0 ? 'меньше' : 'больше') + ' расчётного.');
@@ -2059,7 +2059,18 @@ const rangeOf = (a, mode) => {
 const buhRange = () => rangeOf(buhAnchor(), buhMode);
 // Строка без даты (вместо даты написан месяц) видна только в отчёте за весь этот месяц
 const inRange = (r, g) => (r.date ? r.date >= g.from && r.date <= g.to : !!g.month && r.month === g.month);
-const buhOf = (kind, g) => { g = g || buhRange(); return g ? (buhRows() || []).filter((r) => r.kind === kind && inRange(r, g)) : []; };
+// Расходы ('out') — без переводов, размена и сдачи: они отдельно, в 'move'
+const buhOf = (kind, g) => {
+  g = g || buhRange(); if (!g) return [];
+  const k = kind === 'move' ? 'out' : kind;
+  return (buhRows() || []).filter((r) => r.kind === k && inRange(r, g) && (k !== 'out' || window.kxBuhMove(r) === (kind === 'move')));
+};
+const buhKgs = (rows) => rows.filter((r) => r.currency === 'KGS');
+// «39 487 сом и 425 $»: сомы и доллары не складываем
+const buhMoney = (rows) => {
+  const k = sumOf(buhKgs(rows)), u = sumOf(rows.filter((r) => r.currency === 'USD'));
+  return [k || !u ? fmt(k) + ' сом' : '', u ? fmt(u) + ' $' : ''].filter(Boolean).join(' и ');
+};
 const dLong = (s) => +s.slice(8) + ' ' + MONG[+s.slice(5, 7) - 1];
 const wdOf = (s) => WD[new Date(s + 'T00:00:00Z').getUTCDay()];
 const buhLabel = (g) => {
@@ -2243,7 +2254,7 @@ live('buh-kpi', (el) => {
   const g = buhRange();
   if (!buhRows() || !g) return;
   const inc = buhOf('in', g), exp = buhOf('out', g);
-  const kgs = sumOf(inc.filter((r) => r.currency === 'KGS')), usd = sumOf(inc.filter((r) => r.currency === 'USD')), out = sumOf(exp);
+  const kgs = sumOf(inc.filter((r) => r.currency === 'KGS')), usd = sumOf(inc.filter((r) => r.currency === 'USD')), out = sumOf(buhKgs(exp)), outUsd = sumOf(exp.filter((r) => r.currency === 'USD')), moves = buhOf('move', g);
   const incD = [...new Set((buhRows() || []).filter((r) => r.kind === 'in' && r.date).map((r) => r.date))].sort();
   const expD = [...new Set((buhRows() || []).filter((r) => r.kind === 'out' && r.date).map((r) => r.date))].sort();
   const full = (d) => isoDM(d) + '.' + d.slice(0, 4);
@@ -2264,7 +2275,9 @@ live('buh-kpi', (el) => {
         : ((usd ? 'ещё ' + fmt(usd) + ' $' : buhPl(inc.length, ['запись', 'записи', 'записей'])) + (g.from < incD[0] ? ' · только с ' + isoDM(incD[0]) : '') + upTo(incD)), ''],
       noInc ? null : delta(sumOf(buhOf('in', pv ? pv.cur : g).filter((r) => r.currency === 'KGS')), pv ? kgsIn(pv.prev) : 0, true)]],
     ['orange', 'down', 'Потрачено, сом', fmt(out), '',
-      [[buhPl(exp.length, ['расход', 'расхода', 'расходов']) + upTo(expD), ''], delta(sumOf(buhOf('out', pv ? pv.cur : g)), pv ? sumOf(buhOf('out', pv.prev)) : 0, false)]],
+      [[buhPl(exp.length, ['расход', 'расхода', 'расходов']) + (outUsd ? ' · ещё ' + fmt(outUsd) + ' $' : '') + upTo(expD), ''],
+        moves.length ? ['без переводов и размена: ' + buhMoney(moves), ''] : null,
+        delta(sumOf(buhKgs(buhOf('out', pv ? pv.cur : g))), pv ? sumOf(buhKgs(buhOf('out', pv.prev))) : 0, false)]],
     [noInc ? 'blue' : diff < 0 ? 'red' : 'blue', 'scales', 'Разница, сом', noInc ? '—' : (diff < 0 ? '−' : '') + fmt(Math.abs(diff)), !noInc && diff < 0 ? 'down' : '',
       [[noInc ? 'Не посчитать: нет поступлений за период' : diff < 0 ? 'Расходы больше поступлений' : 'Поступления минус расходы', '']]],
     [an.length ? (bad ? 'red' : 'orange') : 'green', an.length ? 'alert' : 'ok', 'Нестыковок', String(an.length), bad ? 'down' : '',
@@ -2296,11 +2309,11 @@ live('buh-acc', (el) => {
 });
 live('buh-cat', (el) => {
   if (!buhRows()) { el.textContent = failText(dash.data('buh')); return; }
-  buhBars(el, groupSum(buhOf('out'), (r) => catName(r.category), (g) => g.n + ' шт.'), 'расходов', 'За этот период расходов в таблице нет.', catMeta, 'cat');
+  buhBars(el, groupSum(buhKgs(buhOf('out')), (r) => catName(r.category), (g) => g.n + ' шт.'), 'расходов', 'За этот период расходов в таблице нет.', catMeta, 'cat');
 });
 live('buh-src', (el) => {
   if (!buhRows()) { el.textContent = failText(dash.data('buh')); return; }
-  buhBars(el, groupSum(buhOf('out'), srcName, (g) => g.n + ' шт.'), 'расходов', 'За этот период расходов в таблице нет.', srcMeta, 'src');
+  buhBars(el, groupSum(buhKgs(buhOf('out')), srcName, (g) => g.n + ' шт.'), 'расходов', 'За этот период расходов в таблице нет.', srcMeta, 'src');
 });
 live('buh-days', (tb) => {
   tb.replaceChildren();
@@ -2350,7 +2363,7 @@ live('buh-exp-chip', (el) => {
   const b = document.createElement('button'); b.type = 'button'; b.className = 'chipx'; b.title = 'Убрать отбор и показать все расходы';
   b.textContent = (buhFilter.f === 'cat' ? 'Статья: ' : 'Источник: ') + buhFilter.v + '  ✕';
   b.onclick = () => { buhFilter = null; buhExpAll = false; window.kxRerender(); };
-  const s = document.createElement('span'); s.className = 'sub'; s.textContent = l.length + ' шт. на ' + fmt(sumOf(l)) + ' сом';
+  const s = document.createElement('span'); s.className = 'sub'; s.textContent = l.length + ' шт. на ' + buhMoney(l);
   el.append(b, s);
 });
 live('buh-exp-rows', (tb) => {
@@ -2361,20 +2374,21 @@ live('buh-exp-rows', (tb) => {
   if (!exp.length) { const tr = document.createElement('tr'); td(tr, 'За этот период расходов в таблице нет.', 'ok').colSpan = 6; tb.append(tr); applySearch(tb); return; }
   exp.forEach((r, i) => {
     const tr = document.createElement('tr'); if (i >= BUH_LIMIT) tr.className = 'more';
-    const big = +r.amount >= BUH_BIG;
+    const kgs = r.currency === 'KGS', big = kgs && +r.amount >= BUH_BIG;
     const c0 = document.createElement('td');
     const d0 = document.createElement('span'); d0.textContent = r.date ? isoDM(r.date) + ', ' + wdOf(r.date) : (r.date_raw || 'без даты');
-    const m0 = document.createElement('b'); m0.className = 'm-amt'; m0.textContent = fmt(r.amount) + ' сом';
+    const m0 = document.createElement('b'); m0.className = 'm-amt'; m0.textContent = fmt(r.amount) + (kgs ? ' сом' : ' $');
     c0.append(d0, m0); tr.append(c0);
     td(tr, r.counterparty || '—');
     tdNode(tr, buhTag(catName(r.category), catMeta(catName(r.category), 7)));
     tdNode(tr, buhTag(srcName(r), srcMeta(srcName(r))));
-    const a = td(tr, fmt(r.amount), 'txtnum'); a.classList.add('amt');
+    const a = td(tr, fmt(r.amount) + (kgs ? '' : ' $'), 'txtnum'); a.classList.add('amt');
     if (big) { a.classList.add('big'); a.title = 'Крупный расход: от ' + fmt(BUH_BIG) + ' сом'; tr.classList.add('bigrow'); }
     td(tr, r.note || '');
     tb.append(tr);
   });
-  const tr = document.createElement('tr'); tr.className = 'total'; td(tr, 'Итого'); td(tr, ''); td(tr, ''); td(tr, ''); td(tr, fmt(sumOf(exp)), 'txtnum'); td(tr, '');
+  const tr = document.createElement('tr'); tr.className = 'total'; td(tr, 'Итого'); td(tr, ''); td(tr, ''); td(tr, ''); td(tr, fmt(sumOf(buhKgs(exp))), 'txtnum');
+  const eu = sumOf(exp.filter((r) => r.currency === 'USD')); td(tr, eu ? 'и ещё ' + fmt(eu) + ' $' : '');
   tb.append(tr);
   applySearch(tb);
 });
@@ -2426,16 +2440,18 @@ live('buh-anom', (el) => {
 { const bx = document.getElementById('buh-xlsx'); if (bx) bx.onclick = () => {
   const g = buhRange(); if (!g || !buhRows() || !window.kxXlsx) return;
   const dfull = (d) => (d ? d.slice(8, 10) + '.' + d.slice(5, 7) + '.' + d.slice(0, 4) : '');
-  const exp = buhOf('out', g).sort((a, b) => ((a.date || '9') < (b.date || '9') ? -1 : (a.date || '9') > (b.date || '9') ? 1 : 0)), inc = buhOf('in', g);
-  const s1 = [['День', 'Контрагент', 'Статья', 'Источник', 'Сумма, сом', 'Примечание']]
-    .concat(exp.map((r) => [r.date ? dfull(r.date) : (r.date_raw || 'без даты'), r.counterparty || '', catName(r.category), srcName(r), +r.amount, r.note || '']), [['Итого', '', '', '', sumOf(exp), '']]);
+  const byDay = (l) => l.sort((a, b) => ((a.date || '9') < (b.date || '9') ? -1 : (a.date || '9') > (b.date || '9') ? 1 : 0)), inc = buhOf('in', g);
+  const xl = (exp) => [['День', 'Контрагент', 'Статья', 'Источник', 'Сумма, сом', 'Сумма, $', 'Примечание']]
+    .concat(exp.map((r) => [r.date ? dfull(r.date) : (r.date_raw || 'без даты'), r.counterparty || '', catName(r.category), srcName(r), r.currency === 'KGS' ? +r.amount : '', r.currency === 'USD' ? +r.amount : '', r.note || '']),
+      [['Итого', '', '', '', sumOf(buhKgs(exp)), sumOf(exp.filter((r) => r.currency === 'USD')) || '', '']]);
+  const s1 = xl(byDay(buhOf('out', g))), s4 = xl(byDay(buhOf('move', g)));
   const accs = [...new Set(inc.map(accCol))], days = [...new Set(inc.map((r) => r.date))].sort();
   const s2 = [['День'].concat(accs, ['Итого, сом'])].concat(days.map((d) => {
     let s = 0; const row = accs.map((a) => { const rows = inc.filter((r) => r.date === d && accCol(r) === a), v = sumOf(rows); if (rows.length && rows[0].currency === 'KGS') s += v; return v || ''; });
     return [dfull(d)].concat(row, [s]);
   }));
   const s3 = [['День', 'Что', 'Уровень', 'Сумма', 'Подробно']].concat((buhAnomList(g) || []).map((x) => [x.key === 'месяц' ? 'месяц' : dfull(x.date), x.type, (LEVEL[x.level] || LEVEL.check)[0], x.amount == null ? '' : +x.amount, x.text]));
-  window.kxDownload(window.kxXlsx([{name: 'Расходы', rows: s1, widths: [12, 28, 24, 20, 14, 40]}, {name: 'Поступления', rows: s2, widths: [12].concat(accs.map(() => 16), [14])},
+  window.kxDownload(window.kxXlsx([{name: 'Расходы', rows: s1, widths: [12, 28, 24, 20, 14, 10, 40]}, {name: 'Переводы, не расход', rows: s4, widths: [12, 28, 24, 20, 14, 10, 40]}, {name: 'Поступления', rows: s2, widths: [12].concat(accs.map(() => 16), [14])},
     {name: 'Нестыковки', rows: s3, widths: [12, 28, 12, 14, 90]}]), 'Бухгалтерия K Hotel ' + buhLabel(g) + '.xlsx');
 }; }
 
