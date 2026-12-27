@@ -392,3 +392,15 @@ alter table public.buh_ops enable row level security;
 create policy "perm read" on public.buh_ops for select to authenticated using ((select private.has_perm(array['buh'])));
 grant select on public.buh_ops to authenticated;
 -- Право «buh» (вкладка «Бухгалтерия») выдаётся в «Доступах»; у роли «Бухгалтер» оно есть по умолчанию.
+
+-- ===== Данные 1С (27.12.2026) =====
+-- Снимок бухгалтерской базы 1С. Выгружает и отправляет компьютер, на котором стоит 1С (скрипты лежат там, не здесь).
+-- Читают владелец и те, кому в «Доступах» открыт раздел «1С» (право onec). С сайта эти таблицы не меняются.
+-- Таблицы: onec_money (банк и касса), onec_purchases + onec_purchase_lines, onec_advance_reports, onec_postings,
+-- onec_counterparties, onec_contracts, onec_items, onec_fixed_assets, onec_employees, onec_payroll, onec_runs (журнал загрузок).
+-- У каждой: enable row level security; revoke all from anon, authenticated; grant select to authenticated;
+-- create policy "perm read" for select to authenticated using ((select private.has_perm(array['onec']))).
+-- onec_employees.salary_type: «Оклад» (за месяц) или «за выход» (за смену) — суммы разных видов не складывать.
+-- Приём данных: public.onec_load(p_secret, p_data) заменяет содержимое всех таблиц onec_* за один раз. В базе лежит только
+-- SHA-256 ключа (private.onec_key); отключить приём: delete from private.onec_key.
+-- Полный текст — в миграциях проекта: onec_tables, onec_load, onec_employees_salary_type.

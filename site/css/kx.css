@@ -653,8 +653,8 @@ html,body{margin:0;padding:0}
 .kx table.cards-m.buh-exp tbody tr.bigrow{background:color-mix(in srgb,var(--orange) 7%,transparent);border-radius:12px;padding:12px 10px}
 .kx table.cards-m.buh-exp tbody tr.bigrow td:first-child{box-shadow:none!important}
 .kx table.cards-m tbody.lim tr.more{display:none}
-.kx #tab-buh table.cards-m tbody td > .tagc,.kx #tab-buh table.cards-m tbody td > .pill{align-self:flex-start}
-.kx #tab-buh table.cards-m tbody td.wide,.kx #tab-buh table.cards-m tbody td.stcell{grid-column:1/-1}
+.kx #tab-buh table.cards-m tbody td > .tagc,.kx #tab-buh table.cards-m tbody td > .pill,.kx #tab-onec table.cards-m tbody td > .tagc,.kx #tab-onec table.cards-m tbody td > .pill{align-self:flex-start}
+.kx #tab-buh table.cards-m tbody td.wide,.kx #tab-onec table.cards-m tbody td.wide,.kx #tab-buh table.cards-m tbody td.stcell{grid-column:1/-1}
 }
 @media print{.kx tbody.lim tr.more{display:table-row!important}.kx #buh-days-card[hidden]{display:none!important}}
 /* Нестыковки: разбор и сообщение сотруднику */
@@ -688,3 +688,23 @@ html,body{margin:0;padding:0}
 .kx .ax-msg{white-space:pre-wrap;font:inherit;font-size:13.5px;line-height:1.5;margin:0 0 10px;padding:10px 12px;border-radius:12px;background:var(--panel);border:1px dashed var(--line);user-select:text}
 .kx .ax-copy{display:inline-flex;align-items:center;gap:8px}
 @media print{.kx tr.ax-row{display:none}}
+/* Вкладка «1С» */
+.kx .oc-seg button{height:34px;padding:0 16px;font-size:14px}
+.kx .oc-sub{display:block;margin-top:2px;color:var(--muted);font-size:12.5px;font-weight:500;line-height:1.35;overflow-wrap:anywhere}
+.kx #tab-onec .scroll td{white-space:normal;vertical-align:top}
+.kx #tab-onec .scroll td.num{white-space:nowrap}
+.kx #tab-onec .scroll td:first-child{white-space:nowrap}
+.kx .oc-note{margin:14px 0 0}
+.kx tr.oc-open{cursor:pointer}
+.kx tr.oc-open:hover td,.kx tr.oc-open:focus-visible td{background:var(--soft)}
+.kx tr.oc-open[aria-expanded="true"] td{border-bottom-color:transparent}
+.kx #tab-onec .card[data-oc="pay"] .rkpis{margin-bottom:14px}
+.kx #oc-nav{margin-left:0}
+@media(max-width:640px){
+.kx .oc-seg{display:grid;grid-template-columns:1fr 1fr 1fr;width:100%}
+.kx .oc-seg.oc-seg2{grid-template-columns:1fr 1fr}
+.kx .oc-seg button{width:100%;padding:0 6px}
+.kx #tab-onec .card-tools{justify-content:flex-start;margin-left:0}
+.kx #tab-onec .scroll td:first-child{white-space:normal}
+.kx #tab-onec .find{width:100%;flex:1 1 100%}
+}

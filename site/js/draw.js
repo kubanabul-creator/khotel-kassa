@@ -15,7 +15,7 @@ applyTheme(saved, false);
 document.querySelectorAll('.kx .seg button[data-theme]').forEach((b) => b.addEventListener('click', () => applyTheme(b.dataset.theme, true)));
 
 // Вкладки
-const TABS = ['overview', 'rooms', 'anom', 'income', 'expenses', 'avans', 'buh', 'tabel', 'mail', 'week', 'analytics', 'audit', 'access', 'limits'];
+const TABS = ['overview', 'rooms', 'anom', 'income', 'expenses', 'avans', 'buh', 'onec', 'tabel', 'mail', 'week', 'analytics', 'audit', 'access', 'limits'];
 let current = 'overview';
 const PERMS = window.kxPerms || [];
 const ALLOWED = TABS.filter((t) => PERMS.includes(t) || (t === 'tabel' && PERMS.includes('tabel_cal'))
@@ -51,11 +51,11 @@ const showTab = (id) => {
     });
   }
   document.querySelectorAll('.kx section.tab').forEach((s) => { s.hidden = s.id !== 'tab-' + id; });
-  document.querySelectorAll('.kx .period-only').forEach((e) => { e.hidden = ['week', 'rooms', 'tabel', 'buh', 'mail', 'audit', 'access', 'limits'].includes(id); });
+  document.querySelectorAll('.kx .period-only').forEach((e) => { e.hidden = ['week', 'rooms', 'tabel', 'buh', 'onec', 'mail', 'audit', 'access', 'limits'].includes(id); });
   document.querySelectorAll('.kx .week-only').forEach((e) => { e.hidden = id !== 'week'; });
-  document.querySelectorAll('.kx .head .print-btn').forEach((e) => { e.hidden = ['rooms', 'anom', 'tabel', 'buh', 'mail', 'audit', 'access', 'limits'].includes(id); });
+  document.querySelectorAll('.kx .head .print-btn').forEach((e) => { e.hidden = ['rooms', 'anom', 'tabel', 'buh', 'onec', 'mail', 'audit', 'access', 'limits'].includes(id); });
   dash.setLink('tab-' + id);
-  const H1 = {overview: 'Обзор', rooms: 'Номера', anom: 'Нестыковки', income: 'Поступления', expenses: 'Расходы', avans: 'Авансы и выдачи', buh: 'Бухгалтерия', tabel: 'Персонал', mail: 'Почта отеля', week: 'Аналитика', analytics: 'Аналитика', access: 'Доступы', audit: 'Журнал изменений', limits: 'Пороги и лимиты'};
+  const H1 = {overview: 'Обзор', rooms: 'Номера', anom: 'Нестыковки', income: 'Поступления', expenses: 'Расходы', avans: 'Авансы и выдачи', buh: 'Бухгалтерия', onec: '1С', tabel: 'Персонал', mail: 'Почта отеля', week: 'Аналитика', analytics: 'Аналитика', access: 'Доступы', audit: 'Журнал изменений', limits: 'Пороги и лимиты'};
   const h1 = document.querySelector('#app .head h1'); if (h1) h1.textContent = H1[id] || 'Движение денег';
   const tb = document.querySelector('.kx .tabs [data-tab="' + menuId + '"]'), mc = document.getElementById('menu-cur');
   if (tb && mc) { const c = tb.cloneNode(true); c.querySelectorAll('.tbadge').forEach((x) => x.remove()); mc.textContent = c.textContent.trim(); }
@@ -2466,7 +2466,314 @@ live('buh-anom', (el) => {
     {name: 'Нестыковки', rows: s3, widths: [12, 28, 12, 14, 90]}]), 'Бухгалтерия K Hotel ' + buhLabel(g) + '.xlsx');
 }; }
 
-const SECTIONS = [['overview', 'Обзор'], ['anom', 'Нестыковки (и сверка смен)'], ['income', 'Поступления'], ['expenses', 'Расходы'], ['avans', 'Авансы и выдачи'], ['buh', 'Бухгалтерия (таблица бухгалтера)'],
+// Вкладка «1С»: данные бухгалтерской базы (таблицы onec_*). Период — месяц, год или всё время — действует
+// на все разделы, кроме справочников. Непроведённые и помеченные на удаление документы не показываются.
+const OC_LIMIT = 20, OC_TOP = 8;
+let ocSub = 'money', ocMode = 'month', ocMonth = null, ocDir = '', ocRef = 'counterparties', ocOpen = null;
+const ocAll = {};
+const ocData = (t) => { const d = dash.data('onec'); return d.status === 'ok' ? d.data[t] || [] : null; };
+const ocDocs = (t) => (ocData(t) || []).filter((r) => r.posted && !r.deleted);
+const ocMon = (r) => String(r.month || r.date).slice(0, 7);
+const ocDay = (iso) => (iso ? isoDM(iso) + '.' + iso.slice(0, 4) : '');
+const ocMonths = () => [...new Set([].concat(ocDocs('money'), ocDocs('purchases'), ocDocs('advance_reports'), ocData('postings') || [], ocData('payroll') || []).map(ocMon))].sort();
+const ocCur = () => {
+  const ms = ocMonths(), now = window.kxToday().slice(0, 7);
+  if (ocMonth && ms.includes(ocMonth)) return ocMonth;
+  return ms.filter((m) => m <= now).pop() || ms[ms.length - 1] || null;
+};
+const ocIn = (rows) => {
+  if (ocMode === 'all') return rows;
+  const m = ocCur() || '', p = ocMode === 'year' ? m.slice(0, 4) : m;
+  return rows.filter((r) => ocMon(r).startsWith(p));
+};
+const ocLabel = () => { const m = ocCur(); return !m ? '' : ocMode === 'all' ? 'за всё время' : ocMode === 'year' ? 'за ' + m.slice(0, 4) + ' год' : 'за ' + monLabel(m); };
+const ocKgs = (rows) => rows.filter((r) => !r.currency || r.currency === 'KGS');
+const ocNew = (a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : +b.amount - +a.amount);
+const ocCmp = (a, b) => String(a.name).localeCompare(String(b.name), 'ru');
+const ocWho = (r) => r.counterparty || r.person || 'Не указан';
+const ocOp = (r) => r.operation || 'Банковский ордер';
+const ocMove = (r) => /перевод на другой счет/i.test(r.operation || '');
+const OC_BANK = [[/инвестиционно-кредитн/i, 'KICB'], [/оптима/i, 'Оптима'], [/бакай/i, 'Бакай'], [/коммерцбанк/i, 'ККБ']];
+const ocAcc = (t) => { const b = OC_BANK.find((x) => x[0].test(t || '')); return b ? b[1] : t || 'Не указан'; };
+// Крупная сумма, которая пришла в кассу и ушла из неё целиком: оборот есть, а денег на деле не прибавилось
+const ocMirror = () => {
+  const cash = ocDocs('money').filter((r) => r.place === 'cash' && +r.amount >= 1e6), ids = new Set();
+  const out = cash.filter((r) => r.direction === 'out');
+  cash.filter((r) => r.direction === 'in').forEach((a) => {
+    const b = out.find((x) => !ids.has(x.id) && +x.amount === +a.amount && Math.abs(new Date(x.date) - new Date(a.date)) <= 62 * 864e5);
+    if (b) { ids.add(a.id); ids.add(b.id); }
+  });
+  return ids;
+};
+
+const ocKpis = (el, items) => {
+  el.replaceChildren();
+  items.forEach(([color, icon, label, value, subs, go]) => {
+    const k = document.createElement('div'); k.className = 'kpi rk';
+    const c = document.createElement('span'); c.className = 'ic ' + color; c.innerHTML = bIcon(icon);
+    const b = document.createElement('div');
+    [['l', label], ['v', value]].concat(subs.filter(Boolean).map((s) => ['s', s])).forEach(([cls, t]) => { const x = document.createElement('div'); x.className = cls; x.textContent = t; b.append(x); });
+    k.append(c, b);
+    if (go) {
+      k.classList.add('pickable'); k.tabIndex = 0; k.setAttribute('role', 'button');
+      k.onclick = () => ocGo(go); k.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); ocGo(go); } };
+    }
+    el.append(k);
+  });
+};
+const ocEmpty = (el, text) => { const p = document.createElement('p'); p.className = 'empty-msg'; p.textContent = text; el.append(p); };
+// Таблица. cols: {h, v(r), kind}: kind 'num' — сумма, 'tag' — готовый узел, 'wide' — на телефоне во всю ширину.
+// o.amount — сумма в первой строке карточки на телефоне; o.more(r) — раскрывающийся состав строки
+const ocTable = (el, key, rows, cols, o) => {
+  el.replaceChildren();
+  if (!ocData('money')) { el.textContent = failText(dash.data('onec')); return; }
+  const inp = document.querySelector('.kx input[data-oc-find="' + key + '"]'), q = inp ? norm(inp.value) : '';
+  const hit = q ? rows.filter((r) => norm(o.hay(r)).includes(q)) : rows;
+  const cnt = inp ? inp.parentElement.querySelector('.cnt') : null;
+  if (cnt) cnt.textContent = q ? 'найдено ' + hit.length + ' из ' + rows.length : '';
+  if (!hit.length) { ocEmpty(el, q ? 'Ничего не найдено.' : o.empty); return; }
+  const t = document.createElement('table'); t.className = 'cards-m' + (o.amount ? ' buh-exp' : '');
+  const hr = document.createElement('tr');
+  cols.forEach((c) => { const th = document.createElement('th'); th.textContent = c.h; if (c.kind === 'num') th.className = 'num'; hr.append(th); });
+  const th = document.createElement('thead'); th.append(hr);
+  const tb = document.createElement('tbody');
+  (ocAll[key] ? hit : hit.slice(0, OC_LIMIT)).forEach((r) => {
+    const tr = document.createElement('tr');
+    cols.forEach((c, i) => {
+      const v = c.v(r);
+      if (c.kind === 'num') { const x = td(tr, v == null ? null : +v, 'num'); if (o.amount && c.amt) x.classList.add('amt'); }
+      else if (i === 0 && o.amount) {
+        const x = document.createElement('td'), s = document.createElement('span'), b = document.createElement('b');
+        s.textContent = v; b.className = 'm-amt'; b.textContent = fmt(o.amount(r)) + ' сом'; x.append(s, b); tr.append(x);
+      } else if (v instanceof Node) tdNode(tr, v, c.kind === 'wide' ? 'wide' : '');
+      else td(tr, v || '', c.kind === 'wide' ? 'wide' : '');
+    });
+    tb.append(tr);
+    if (o.more) {
+      const on = ocOpen === r.id;
+      tr.classList.add('oc-open'); tr.tabIndex = 0; tr.setAttribute('aria-expanded', String(on));
+      const go = () => { ocOpen = on ? null : r.id; window.kxRerender(); };
+      tr.onclick = go; tr.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } };
+      if (on) { const x = document.createElement('tr'); x.className = 'ax-row'; tdNode(x, o.more(r)).colSpan = cols.length; tb.append(x); }
+    }
+  });
+  if (o.total) {
+    const tr = document.createElement('tr'); tr.className = 'total';
+    cols.forEach((c, i) => { const x = td(tr, i === 0 ? 'Итого' : c.kind === 'num' && !c.nosum ? d3.sum(hit, (r) => +c.v(r) || 0) : '', c.kind === 'num' && !c.nosum ? 'num' : ''); if (c.amt) x.classList.add('amt'); });
+    tb.append(tr);
+  }
+  t.append(th, tb); labelCards(t);
+  const sc = document.createElement('div'); sc.className = 'scroll'; sc.append(t); el.append(sc);
+  if (hit.length > OC_LIMIT) {
+    const w = document.createElement('div'); w.className = 'buh-more noprint';
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'btn';
+    b.textContent = ocAll[key] ? 'Свернуть список' : 'Показать все ' + hit.length;
+    b.onclick = () => { ocAll[key] = !ocAll[key]; window.kxRerender(); };
+    const s = document.createElement('span'); s.className = 'sub'; s.textContent = ocAll[key] ? 'Показаны все ' + hit.length : 'Показаны первые ' + OC_LIMIT + ' из ' + hit.length;
+    w.append(b, s); el.append(w);
+  }
+};
+const ocBars = (el, rows, keyFn, unit, empty, meta) => {
+  if (!ocData('money')) { el.textContent = failText(dash.data('onec')); return; }
+  const g = groupSum(rows, keyFn, (x) => x.n + ' шт.'), rest = g.slice(OC_TOP);
+  buhBars(el, rest.length > 1 ? g.slice(0, OC_TOP).concat([['Остальные', d3.sum(rest, (x) => x[1]), rest.length + ' чел. и фирм']]) : g, unit, empty, meta);
+};
+const ocTwo = (a, b) => { const s = document.createElement('span'), x = document.createElement('span'); s.append(a); if (b) { x.className = 'oc-sub'; x.textContent = b; s.append(x); } return s; };
+
+// Разделы и период
+const ocSync = () => {
+  document.querySelectorAll('#tab-onec [data-oc]').forEach((c) => { c.hidden = c.dataset.oc !== ocSub; });
+  [['#oc-nav [data-oc-sub]', 'ocSub', ocSub], ['#oc-mode [data-mode]', 'mode', ocMode], ['#oc-dir [data-dir]', 'dir', ocDir], ['#oc-ref-nav [data-ref]', 'ref', ocRef]]
+    .forEach(([q, k, v]) => document.querySelectorAll(q).forEach((b) => b.setAttribute('aria-pressed', String(b.dataset[k] === v))));
+};
+const ocClear = () => { Object.keys(ocAll).forEach((k) => { ocAll[k] = false; }); ocOpen = null; };
+const ocGo = (sub) => { ocSub = sub; ocClear(); window.kxRerender(); };
+document.querySelectorAll('#oc-nav [data-oc-sub]').forEach((b) => b.addEventListener('click', () => ocGo(b.dataset.ocSub)));
+document.querySelectorAll('#oc-mode [data-mode]').forEach((b) => b.addEventListener('click', () => { ocMonth = ocCur(); ocMode = b.dataset.mode; ocClear(); window.kxRerender(); }));
+document.querySelectorAll('#oc-dir [data-dir]').forEach((b) => b.addEventListener('click', () => { ocDir = b.dataset.dir; ocClear(); window.kxRerender(); }));
+document.querySelectorAll('#oc-ref-nav [data-ref]').forEach((b) => b.addEventListener('click', () => { ocRef = b.dataset.ref; ocClear(); window.kxRerender(); }));
+document.querySelectorAll('.kx input[data-oc-find]').forEach((i) => i.addEventListener('input', () => { const f = rer['oc-' + i.dataset.ocFind]; if (f) f(); }));
+const ocStep = (dir) => {
+  const ms = ocMonths(), m = ocCur(); if (!m || ocMode === 'all') return null;
+  if (ocMode === 'month') return ms[ms.indexOf(m) + dir] || null;
+  const l = ms.filter((x) => (dir < 0 ? x.slice(0, 4) < m.slice(0, 4) : x.slice(0, 4) > m.slice(0, 4)));
+  if (!l.length) return null;
+  const y = (dir < 0 ? l[l.length - 1] : l[0]).slice(0, 4);
+  return l.filter((x) => x.startsWith(y)).pop();
+};
+[['oc-prev', -1], ['oc-next', 1]].forEach(([id, dir]) => { const b = document.getElementById(id); if (b) b.addEventListener('click', () => { const m = ocStep(dir); if (m) { ocMonth = m; ocClear(); window.kxRerender(); } }); });
+const ocPick = document.getElementById('oc-pick');
+if (ocPick) ocPick.addEventListener('change', () => { if (/^\d{4}-\d{2}$/.test(ocPick.value)) { ocMonth = ocPick.value; ocMode = 'month'; ocClear(); window.kxRerender(); } });
+live('oc-pick-fill', () => {
+  ocSync();
+  if (!ocPick) return;
+  const m = ocCur(), opts = ocMonths().reverse().map((x) => new Option(monLabel(x), x));
+  if (m && ocMode === 'year') opts.unshift(new Option(m.slice(0, 4) + ' год', m.slice(0, 4)));
+  if (ocMode === 'all') opts.unshift(new Option('Всё время', 'all'));
+  ocPick.replaceChildren(...opts);
+  if (m) ocPick.value = ocMode === 'all' ? 'all' : ocMode === 'year' ? m.slice(0, 4) : m;
+  [['oc-prev', -1], ['oc-next', 1]].forEach(([id, dir]) => { const b = document.getElementById(id); if (b) b.disabled = !ocStep(dir); });
+});
+live('oc-period', (el) => { el.textContent = ocLabel(); });
+live('oc-status', (el) => {
+  const d = dash.data('onec');
+  if (d.status !== 'ok') { el.textContent = d.status === 'error' ? 'Не удалось загрузить данные 1С.' : 'Загрузка…'; return; }
+  const t = ['money', 'postings', 'counterparties'].flatMap((k) => (d.data[k] || []).map((r) => r.loaded_at)).filter(Boolean).sort().pop();
+  el.textContent = t ? 'Данные 1С на ' + stamp2(t) + '. Только просмотр: в 1С отсюда ничего не меняется.' : 'Данные из 1С ещё не загружались.';
+});
+
+live('oc-kpi', (el) => {
+  if (!ocData('money')) { el.replaceChildren(); return; }
+  const m = ocKgs(ocIn(ocDocs('money'))).filter((r) => r.place === 'bank'), i = m.filter((r) => r.direction === 'in'), o = m.filter((r) => r.direction === 'out');
+  const mv = sumOf(o.filter(ocMove)), buy = ocKgs(ocIn(ocDocs('purchases'))), acc = ocIn(ocData('payroll')).filter((r) => r.kind === 'accrual');
+  const docs = (n) => buhPl(n, ['документ', 'документа', 'документов']);
+  ocKpis(el, [
+    ['green', 'up', 'Поступило в банк, сом', fmt(sumOf(i)), [docs(i.length)], 'money'],
+    ['orange', 'down', 'Списано с банка, сом', fmt(sumOf(o)), [docs(o.length), mv ? 'из них между своими счетами: ' + fmt(mv) : ''], 'money'],
+    ['blue', 'basket', 'Закупки, сом', fmt(sumOf(buy)), [docs(buy.length)], 'buy'],
+    ['violet', 'users', 'Начислена зарплата, сом', acc.length ? fmt(sumOf(acc)) : '—', [acc.length ? buhPl(new Set(acc.map((r) => r.person_id)).size, ['сотрудник', 'сотрудника', 'сотрудников']) : 'Нет начислений за период'], 'pay']
+  ]);
+});
+
+// Банк и касса
+live('oc-acc', (el) => {
+  const m = new Map(), rows = ocKgs(ocIn(ocDocs('money'))), mir = ocMirror();
+  rows.forEach((r) => { const k = r.place === 'cash' ? r.account || 'Касса' : ocAcc(r.account); const g = m.get(k) || {id: k, name: k, cash: r.place === 'cash', in: 0, out: 0}; g[r.direction] += +r.amount; m.set(k, g); });
+  const l = [...m.values()].sort((a, b) => a.cash - b.cash || b.in + b.out - a.in - a.out);
+  ocTable(el, 'acc', l, [
+    {h: 'Счёт', v: (r) => buhTag(r.name, r.cash ? ['cash', 'green'] : ['card', 'blue'])},
+    {h: 'Поступило', v: (r) => r.in, kind: 'num'}, {h: 'Списано', v: (r) => r.out, kind: 'num'}
+  ], {empty: 'За этот период платежей в 1С нет.'});
+  const x = rows.filter((r) => mir.has(r.id));
+  if (x.length) {
+    const p = document.createElement('p'); p.className = 'sub stale oc-note';
+    const s = (d) => sumOf(x.filter((r) => r.direction === d));
+    p.textContent = 'Проверьте у бухгалтера: через кассу одной суммой прошли деньги, которые пришли и ушли целиком (приход ' + fmt(s('in')) + ', расход ' + fmt(s('out')) + ' сом). В графиках ниже эти суммы не учтены.';
+    el.append(p);
+  }
+});
+const ocSpent = () => { const mir = ocMirror(); return ocKgs(ocIn(ocDocs('money'))).filter((r) => r.direction === 'out' && !mir.has(r.id)); };
+const OC_OPS = [[/налог/i, 'bank', 'violet'], [/поставщик/i, 'basket', 'orange'], [/подотчет/i, 'user', 'sky'], [/займ/i, 'safe', 'amber'], [/возврат/i, 'undo', 'red'], [/перевод/i, 'card', 'grey'], [/ордер/i, 'card', 'blue']];
+live('oc-ops', (el) => ocBars(el, ocSpent(), ocOp, 'списаний', 'За этот период списаний нет.', (n) => { const x = OC_OPS.find((y) => y[0].test(n)); return x ? [x[1], x[2]] : ['dots', 'grey']; }));
+live('oc-who', (el) => ocBars(el, ocSpent().filter((r) => !ocMove(r)), ocWho, 'списаний', 'За этот период списаний нет.', (n, i) => (n === 'Остальные' || n === 'Не указан' ? ['dots', 'grey'] : [null, BUH_ACC_C[i % BUH_ACC_C.length]])));
+live('oc-money', (el) => ocTable(el, 'money', ocIn(ocDocs('money')).filter((r) => !ocDir || r.direction === ocDir).sort(ocNew), [
+  {h: 'День', v: (r) => ocDay(r.date)},
+  {h: 'Кто или кому', v: (r) => ocTwo(ocWho(r), ocOp(r))},
+  {h: 'Счёт', v: (r) => (r.place === 'cash' ? buhTag(r.account || 'Касса', ['cash', 'green']) : buhTag(ocAcc(r.account), ['card', 'blue']))},
+  {h: 'Направление', v: (r) => { const s = document.createElement('span'); s.className = 'pill ' + (r.direction === 'in' ? 'ok' : 'warn'); s.textContent = r.direction === 'in' ? 'Поступление' : 'Списание'; return s; }},
+  {h: 'Сумма, сом', v: (r) => r.amount, kind: 'num', amt: true},
+  {h: 'Назначение', v: (r) => r.purpose || r.comment || '', kind: 'wide'}
+], {empty: 'За этот период документов нет.', amount: (r) => r.amount, hay: (r) => [ocDay(r.date), ocWho(r), ocOp(r), r.account, ocAcc(r.account), r.amount, r.purpose, r.comment, r.number].join(' ')}));
+
+// Закупки
+const ocLines = () => { const m = new Map(); (ocData('purchase_lines') || []).forEach((l) => { if (!m.has(l.purchase_id)) m.set(l.purchase_id, []); m.get(l.purchase_id).push(l); }); m.forEach((l) => l.sort((a, b) => a.line_no - b.line_no)); return m; };
+live('oc-sup', (el) => ocBars(el, ocKgs(ocIn(ocDocs('purchases'))), (r) => r.counterparty || 'Не указан', 'закупок', 'За этот период поступлений товаров в 1С нет.', (n, i) => [null, BUH_ACC_C[i % BUH_ACC_C.length]]));
+live('oc-buy', (el) => {
+  const m = ocLines(), of = (r) => m.get(r.id) || [];
+  ocTable(el, 'buy', ocIn(ocDocs('purchases')).sort(ocNew), [
+    {h: 'День', v: (r) => ocDay(r.date)},
+    {h: 'Поставщик', v: (r) => ocTwo(r.counterparty || 'Не указан', r.contract)},
+    {h: 'Состав', v: (r) => { const l = of(r); return l.length ? ocTwo(l[0].item || '—', l.length > 1 ? 'и ещё ' + (l.length - 1) : '') : '—'; }, kind: 'wide'},
+    {h: 'Склад', v: (r) => r.warehouse || ''},
+    {h: 'Сумма, сом', v: (r) => r.amount, kind: 'num', amt: true}
+  ], {
+    empty: 'За этот период поступлений товаров в 1С нет.', amount: (r) => r.amount, total: true,
+    hay: (r) => [ocDay(r.date), r.counterparty, r.contract, r.warehouse, r.amount, r.number].concat(of(r).map((l) => l.item)).join(' '),
+    more: (r) => {
+      const ul = document.createElement('ul'); ul.className = 'ax-ops';
+      of(r).forEach((l) => {
+        const li = document.createElement('li'), n = document.createElement('span'), t = document.createElement('span'), b = document.createElement('b');
+        n.className = 'ax-n'; n.textContent = l.line_no;
+        t.append(ocTwo(l.item || '—', l.quantity ? f1(l.quantity).replace(/,0$/, '') + ' × ' + fmt(l.price) + ' сом' : '')); b.textContent = fmt(l.total);
+        li.append(n, t, b); ul.append(li);
+      });
+      return ul;
+    }
+  });
+});
+live('oc-adv', (el) => ocTable(el, 'adv', ocIn(ocDocs('advance_reports')).sort(ocNew), [
+  {h: 'День', v: (r) => ocDay(r.date)}, {h: 'Сотрудник', v: (r) => r.person || 'Не указан'}, {h: 'Номер', v: (r) => r.number}, {h: 'Сумма, сом', v: (r) => r.amount, kind: 'num', amt: true}
+], {empty: 'За этот период авансовых отчётов нет.', amount: (r) => r.amount, total: true}));
+
+// Зарплата: из начисленного удерживаются ПФР, ГНПФР и подоходный (ПН); остальные взносы платит работодатель
+const OC_HELD = ['ПФР', 'ГНПФР', 'ПН'];
+const ocPay = () => ocIn(ocData('payroll') || []);
+const ocHeld = (rows) => rows.filter((r) => r.kind === 'tax' && OC_HELD.includes(r.name));
+live('oc-pay-sub', (el) => {
+  const p = ocPay(), last = (ocData('payroll') || []).map(ocMon).sort().pop();
+  el.replaceChildren();
+  if (!ocData('payroll')) return;
+  if (p.length) { el.textContent = 'Начисления ' + ocLabel() + '. Ставка — оклад за месяц или сумма за выход.'; return; }
+  el.append('В 1С нет начислений ' + ocLabel() + '. Ниже — сотрудники и их ставки. ');
+  if (last) { const b = document.createElement('button'); b.type = 'button'; b.className = 'link noprint'; b.textContent = 'Показать последние: ' + monLabel(last); b.onclick = () => { ocMonth = last; ocMode = 'month'; ocClear(); window.kxRerender(); }; el.append(b); }
+});
+live('oc-pay-kpi', (el) => {
+  const p = ocPay(); el.hidden = !p.length; if (!p.length) { el.replaceChildren(); return; }
+  const tax = p.filter((r) => r.kind === 'tax');
+  ocKpis(el, [
+    ['violet', 'users', 'Начислено, сом', fmt(sumOf(p.filter((r) => r.kind === 'accrual'))), []],
+    ['orange', 'down', 'Удержано, сом', fmt(sumOf(ocHeld(p))), ['ПФР, ГНПФР и подоходный']],
+    ['green', 'cash', 'К выплате, сом', fmt(sumOf(p.filter((r) => r.kind === 'payout'))), ['По ведомости']],
+    ['blue', 'bank', 'Взносы отеля, сом', fmt(sumOf(tax) - sumOf(ocHeld(p))), ['Сверх начисленной зарплаты']]
+  ]);
+});
+live('oc-pay', (el) => {
+  const p = ocPay(), m = new Map();
+  (ocData('employees') || []).forEach((e) => m.set(e.id, {id: e.id, name: e.name, position: e.position, salary: e.salary, type: e.salary_type, rows: []}));
+  p.forEach((r) => { if (!m.has(r.person_id)) m.set(r.person_id, {id: r.person_id, name: r.person, position: '', salary: null, rows: []}); m.get(r.person_id).rows.push(r); });
+  const cols = [{h: 'Сотрудник', v: (r) => r.name}, {h: 'Должность', v: (r) => r.position || ''}, {h: 'Ставка в 1С', v: (r) => (r.salary == null ? '' : ocTwo(fmt(r.salary) + ' сом', /^оклад/i.test(r.type || '') ? 'оклад за месяц' : r.type))}];
+  if (p.length) cols.push(
+    {h: 'Начислено', v: (r) => sumOf(r.rows.filter((x) => x.kind === 'accrual')), kind: 'num'},
+    {h: 'Удержано', v: (r) => sumOf(ocHeld(r.rows)), kind: 'num'},
+    {h: 'К выплате', v: (r) => sumOf(r.rows.filter((x) => x.kind === 'payout')), kind: 'num'});
+  ocTable(el, 'pay', [...m.values()].sort(ocCmp), cols, {empty: 'Сотрудников в 1С нет.', total: !!p.length, hay: (r) => [r.name, r.position].join(' ')});
+});
+
+// Проводки
+const ocPosts = () => ocIn(ocData('postings') || []).filter((r) => r.active);
+live('oc-turn', (el) => {
+  const m = new Map(), add = (c, n, k, v) => { if (!c) return; const g = m.get(c) || {id: c, name: n, dt: 0, kt: 0}; g[k] += +v || 0; m.set(c, g); };
+  ocPosts().forEach((r) => { add(r.debit, r.debit_name, 'dt', r.amount); add(r.credit, r.credit_name, 'kt', r.amount); });
+  ocTable(el, 'turn', [...m.values()].sort((a, b) => (a.id < b.id ? -1 : 1)), [
+    {h: 'Счёт', v: (r) => ocTwo(r.id, r.name)}, {h: 'Дебет, сом', v: (r) => r.dt, kind: 'num'}, {h: 'Кредит, сом', v: (r) => r.kt, kind: 'num'}
+  ], {empty: 'За этот период проводок нет.', total: true});
+});
+live('oc-post', (el) => {
+  const side = (r, s) => ocTwo((r[s] || '—') + ' ' + (r[s + '_name'] || ''), [1, 2, 3].map((n) => r[s + '_sub' + n]).filter(Boolean).join(' · '));
+  ocTable(el, 'post', ocPosts().sort((a, b) => ocNew(a, b) || a.line_no - b.line_no), [
+    {h: 'День', v: (r) => ocDay(r.date)}, {h: 'Дебет', v: (r) => side(r, 'debit'), kind: 'wide'}, {h: 'Кредит', v: (r) => side(r, 'credit'), kind: 'wide'},
+    {h: 'Сумма, сом', v: (r) => r.amount, kind: 'num', amt: true}, {h: 'Документ', v: (r) => ocTwo(r.content || r.doc || '', r.content ? r.doc : ''), kind: 'wide'}
+  ], {empty: 'За этот период проводок нет.', amount: (r) => r.amount,
+    hay: (r) => [ocDay(r.date), r.debit, r.debit_name, r.credit, r.credit_name, r.amount, r.content, r.doc, r.debit_sub1, r.debit_sub2, r.credit_sub1, r.credit_sub2].join(' ')});
+});
+
+// Справочники
+const OC_REF = {
+  counterparties: [{h: 'Название', v: (r) => r.name}, {h: 'Вид', v: (r) => r.kind}, {h: 'ИНН', v: (r) => r.inn}, {h: 'Группа', v: (r) => r.parent}],
+  contracts: [{h: 'Договор', v: (r) => r.name}, {h: 'Контрагент', v: (r) => r.counterparty}, {h: 'Вид', v: (r) => r.kind}, {h: 'Валюта', v: (r) => r.currency}],
+  items: [{h: 'Название', v: (r) => r.name}, {h: 'Группа', v: (r) => r.parent}, {h: 'Единица', v: (r) => r.unit}, {h: 'Артикул', v: (r) => r.article}],
+  fixed_assets: [{h: 'Название', v: (r) => r.name}, {h: 'Код', v: (r) => r.code}, {h: 'Группа', v: (r) => r.parent}, {h: 'Заводской номер', v: (r) => r.serial_no}]
+};
+live('oc-ref', (el) => ocTable(el, 'ref', (ocData(ocRef) || []).filter((r) => !r.is_folder && !r.deleted).sort(ocCmp), OC_REF[ocRef],
+  {empty: 'В этом справочнике пусто.', hay: (r) => [r.name, r.full_name, r.code, r.inn, r.article, r.counterparty, r.parent].join(' ')}));
+
+// Excel за выбранный период
+{ const bx = document.getElementById('oc-xlsx'); if (bx) bx.onclick = () => {
+  if (!ocData('money') || !window.kxXlsx) return;
+  const old = (a, b) => -ocNew(a, b), m = ocLines(), num = (v) => (v == null ? '' : +v);
+  const money = [['День', 'Номер', 'Направление', 'Счёт', 'Кто или кому', 'Операция', 'Сумма', 'Валюта', 'Назначение']]
+    .concat(ocIn(ocDocs('money')).sort(old).map((r) => [ocDay(r.date), r.number || '', r.direction === 'in' ? 'Поступление' : 'Списание', r.account || '', ocWho(r), ocOp(r), num(r.amount), r.currency || '', r.purpose || r.comment || '']));
+  const buy = [['День', 'Номер', 'Поставщик', 'Товар', 'Количество', 'Цена', 'Всего, сом']]
+    .concat(ocIn(ocDocs('purchases')).sort(old).flatMap((r) => (m.get(r.id) || []).map((l) => [ocDay(r.date), r.number || '', r.counterparty || '', l.item || '', num(l.quantity), num(l.price), num(l.total)])));
+  const pay = [['Месяц', 'Сотрудник', 'Вид', 'Название', 'Сумма, сом']]
+    .concat(ocPay().map((r) => [monLabel(ocMon(r)), r.person || '', {accrual: 'Начисление', tax: 'Налоги и взносы', payout: 'Выплата'}[r.kind], r.name || '', num(r.amount)]));
+  const post = [['День', 'Дебет', 'Название', 'Кредит', 'Название', 'Сумма, сом', 'Содержание', 'Документ']]
+    .concat(ocPosts().sort(old).map((r) => [ocDay(r.date), r.debit || '', r.debit_name || '', r.credit || '', r.credit_name || '', num(r.amount), r.content || '', r.doc || '']));
+  window.kxDownload(window.kxXlsx([{name: 'Банк и касса', rows: money, widths: [12, 14, 14, 40, 32, 26, 14, 8, 50]}, {name: 'Закупки', rows: buy, widths: [12, 14, 32, 40, 12, 12, 14]},
+    {name: 'Зарплата', rows: pay, widths: [16, 32, 18, 24, 14]}, {name: 'Проводки', rows: post, widths: [12, 10, 30, 10, 30, 14, 40, 50]}]), '1С K Hotel ' + ocLabel() + '.xlsx');
+}; }
+
+const SECTIONS = [['overview', 'Обзор'], ['anom', 'Нестыковки (и сверка смен)'], ['income', 'Поступления'], ['expenses', 'Расходы'], ['avans', 'Авансы и выдачи'], ['buh', 'Бухгалтерия (таблица бухгалтера)'], ['onec', '1С: банк, касса, закупки, зарплата, проводки'],
   ['week', 'Аналитика: неделя'], ['analytics', 'Аналитика: прогноз и кассиры'], ['rooms', 'Номера'],
   ['tabel', 'Персонал: всё (табель, зарплата, штатное)'], ['tabel_cal', 'Персонал: только календарь смен'],
   ['tabel_past', 'Персонал: менять прошедшие смены (уже заполненные)']];
@@ -3121,6 +3428,6 @@ dash.draw('cashier-rows', (tb) => {
     if (orig && !window.kxIosHooked) { window.kxIosHooked = true; window.kxRerender = () => { orig(); document.querySelectorAll('.kx select.ios-native').forEach((s) => s.dispatchEvent(new Event('kx-sync'))); }; }
     sel.addEventListener('kx-sync', sync);
   };
-  attach('day-pick', 'day'); attach('rooms-pick', 'day'); attach('tabel-pick', 'month'); attach('pr-pick', 'month'); attach('buh-pick', 'day');
+  attach('day-pick', 'day'); attach('rooms-pick', 'day'); attach('tabel-pick', 'month'); attach('pr-pick', 'month'); attach('buh-pick', 'day'); attach('oc-pick', 'month');
   dash.onData(() => document.querySelectorAll('.kx select.ios-native').forEach((s) => s.dispatchEvent(new Event('kx-sync'))));
 }

@@ -134,6 +134,13 @@
       dash.setBaseStatus('buh', 'loading');
       fetchAll('buh_ops', ['id']).then((r) => { dash.setBase('buh', r); dash.refresh(); }, (e) => { console.error(e); dash.setBaseStatus('buh', 'error'); dash.refresh(); });
     } else dash.setBase('buh', []);
+    // Данные 1С: отдельный доступ «onec» (таблицы onec_*, их заполняет компьютер с 1С)
+    if (C.onec) {
+      dash.setBaseStatus('onec', 'loading');
+      const T = ['money', 'purchases', 'purchase_lines', 'advance_reports', 'postings', 'counterparties', 'contracts', 'items', 'fixed_assets', 'employees', 'payroll'];
+      Promise.all(T.map((t) => fetchAll('onec_' + t, ['id'])))
+        .then((r) => { dash.setBase('onec', Object.fromEntries(T.map((t, i) => [t, r[i]]))); dash.refresh(); }, (e) => { console.error(e); dash.setBaseStatus('onec', 'error'); dash.refresh(); });
+    } else dash.setBase('onec', {});
     // Почта отеля: только владелец (база тоже отдаёт её только владельцу)
     if (window.kxRole === 'owner') {
       dash.setBaseStatus('mail', 'loading');
@@ -215,11 +222,11 @@
     current = session.user.id;
     window.kxRole = data[0].role || 'custom';
     window.kxRoleName = data[0].role_name || '';
-    const ALL = ['overview', 'rooms', 'anom', 'income', 'expenses', 'avans', 'buh', 'tabel', 'week', 'analytics'];
+    const ALL = ['overview', 'rooms', 'anom', 'income', 'expenses', 'avans', 'buh', 'onec', 'tabel', 'week', 'analytics'];
     window.kxPerms = window.kxRole === 'owner' ? ALL.concat('tabel_past', 'audit', 'access', 'limits', 'mail') : (data[0].perms || []);
     const P = window.kxPerms, has = (...x) => x.some((k) => P.includes(k));
     window.kxCan = {cash: has('overview', 'income', 'expenses', 'avans', 'week', 'analytics', 'anom'), rooms: has('rooms', 'overview', 'anom'),
-      anom: has('anom'), tabel: has('tabel'), tabelCal: has('tabel', 'tabel_cal'), past: has('tabel_past'), buh: has('buh')};
+      anom: has('anom'), tabel: has('tabel'), tabelCal: has('tabel', 'tabel_cal'), past: has('tabel_past'), buh: has('buh'), onec: has('onec')};
     $('app').dataset.role = window.kxRole;
     $('app').dataset.tcal = window.kxCan.tabelCal && !window.kxCan.tabel ? '1' : '';
     $('app').dataset.past = window.kxCan.past ? '1' : '';
