@@ -811,7 +811,7 @@ const anomAll = () => {
   if (e.status === 'ok') {
     const today = window.kxToday(), last = dates[dates.length - 1];
     e.data.filter((x) => x.date <= today && (sel.includes(x.date) || (sel.includes(last) && x.date > last))).forEach((x) => list.push({
-      id: 'r' + x.id, k: 'Z|' + x.date + '|' + x.rooms.join(',') + '|' + x.text.slice(0, 40), date: x.date, day: isoDM(x.date), key: x.rooms.length ? '№ ' + x.rooms.join(', ') : 'Лист сводки', who: '',
+      id: 'r' + x.id, k: 'Z|' + x.date + '|' + x.rooms.join(',') + '|' + x.text.slice(0, 40), date: x.date, day: isoDM(x.date), key: x.rooms.length ? (x.rooms.length > 1 ? 'Номера ' : 'Номер ') + x.rooms.join(', ') : 'Лист сводки', rooms: x.rooms, who: '',
       group: 'Сводка', type: x.level === 'error' ? 'Ошибка в сводке' : 'Проверить сводку', level: x.level, amount: null, text: x.text}));
   }
   const ba = dash.data('buhanom');
@@ -969,7 +969,15 @@ const explainAnom = (x) => {
     r.calc = 'приняли ' + fmt(s.start_kgs) + ' + приход наличными ' + fmt(s.cash_in) + ' − расход наличными ' + fmt(s.cash_out) + ' = ' + fmt(s.calc_kgs) + ' сом';
   };
   const nx = c.next;
-  if (['Недостача', 'Излишек', 'Остаток не вписан', 'Остаток не записан', 'Минус в кассе'].includes(x.type)) {
+  if (x.type === 'Неверный остаток на начало' && c.prev) {
+    cashChain();
+    const pv = c.prev, pvClose = pv.rec_kgs == null || (+pv.rec_kgs === 0 && +pv.calc_kgs > 0) ? +pv.calc_kgs : +pv.rec_kgs, gap = +s.start_kgs - pvClose;
+    r.chain.unshift(['Сдала смена ' + pv.key, pvClose, 'rec']);
+    r.why = 'Смена ' + pv.key + ' сдала ' + fmt(pvClose) + ' сом, а смена ' + x.key + ' записала, что приняла ' + fmt(s.start_kgs) + ' сом (разница ' + fmt(Math.abs(gap)) + '). Из-за этого по расчёту выходит ' + (gap > 0 ? 'недостача' : 'излишек') + ' ' + fmt(Math.abs(gap)) + ' сом.';
+    r.hints.push('Если вместо ' + fmt(s.start_kgs) + ' взять ' + fmt(pvClose) + ', касса смены ' + x.key + ' сходится до сома: ' + fmt(pvClose) + ' + ' + fmt(s.cash_in) + ' − ' + fmt(s.cash_out) + ' = ' + fmt(+s.rec_kgs) + '. Денег не пропало, ошибка в строке «приняли на начало».');
+    r.ask = 'Проверьте, пожалуйста, строку «приняли на начало» в листе ' + x.key + ': смена ' + pv.key + ' сдала ' + fmt(pvClose) + ' сом. Исправьте, если это опечатка.';
+    r.head = 'в строке «приняли на начало» записано ' + fmt(s.start_kgs) + ' сом, а прошлая смена сдала ' + fmt(pvClose);
+  } else if (['Недостача', 'Излишек', 'Остаток не вписан', 'Остаток не записан', 'Минус в кассе'].includes(x.type)) {
     cashChain();
     const rec = s.rec_kgs == null ? 0 : +s.rec_kgs, d = rec - +s.calc_kgs, a = Math.abs(d);
     if (x.type === 'Минус в кассе') {
@@ -1028,7 +1036,10 @@ const explainAnom = (x) => {
   return r;
 };
 const anomMsg = (x, r) => {
-  const L = [xName(x.who) + ', вопрос по кассе.', 'Смена ' + x.key + ': ' + r.head + '.'];
+  const cash = ['Касса', 'Поступления', 'Расходы'].includes(x.group);
+  const where = cash ? 'Смена ' + x.key : x.group === 'Сводка' ? 'Сводка по номерам за ' + x.day + (x.rooms && x.rooms.length ? ', ' + x.key.toLowerCase() + ' (номер комнаты)' : '')
+    : x.group + ', ' + x.day + (x.key && x.key !== 'месяц' ? ', ' + x.key : '');
+  const L = [xName(x.who) + ', вопрос ' + (x.group === 'Сводка' ? 'по сводке.' : cash ? 'по кассе.' : '(' + x.group.toLowerCase() + ').'), where + ': ' + r.head + '.'];
   if (r.calc) L.push('Как посчитано: ' + r.calc + (r.chain.length > 4 && r.chain[4][1] != null ? ', а в строке «Остаток» записано ' + fmt(r.chain[4][1]) + ' сом.' : '.'));
   else if (r.why && r.why !== r.head) L.push(r.why);
   if (r.rows.length && !r.calc) L.push('Строки: ' + r.rows.map(xOp).join('; ') + '.');

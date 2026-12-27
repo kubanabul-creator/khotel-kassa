@@ -464,19 +464,27 @@ dash.calc('anom', {
     const add = (o) => out.push(Object.assign({level: 'check', amount: null, who: '', key: '', room: ''}, o));
     const sh = shifts.slice().sort((a, b) => (a.date + a.shift < b.date + b.shift ? -1 : 1));
     // Смены: разбираем замечания загрузчика
+    const today0 = window.kxToday();
     sh.forEach((s, si) => {
+      if (s.date > today0) return; // лист на завтра создан заранее — проверять нечего
       const base = {date: s.date, day: s.day, key: s.key, who: s.handed_by || '', sheet: s.sheet};
+      // Неверный остаток на начало: если взять то, что сдала прошлая смена, касса сходится
+      const pv = sh[si - 1], pvClose = pv ? (pv.rec_kgs == null || (+pv.rec_kgs === 0 && +pv.calc_kgs > 0) ? +pv.calc_kgs : +pv.rec_kgs) : null;
+      const startGap = pv ? +s.start_kgs - pvClose : 0;
+      const startErr = pv && Math.abs(startGap) >= 1 && s.rec_kgs != null && Math.abs((+s.rec_kgs - +s.calc_kgs) + startGap) < 1;
       // Остаток 0 при деньгах по расчёту — это не вписанный остаток, а не недостача на всю сумму
       const nx = sh[si + 1], unfilled = +s.rec_kgs === 0 && +s.calc_kgs > 0;
       const handedOk = nx && Math.abs(+nx.start_kgs - +s.calc_kgs) < 1;
       (s.notes || '').split('; ').filter(Boolean).forEach((n) => {
         const rm = n.match(/^Строка (\d+)/);
         base.k = 'S|' + s.sheet + '|' + (rm ? 'row' + rm[1] + '|' : '') + n.replace(/[\d\s\u00a0,.-]+/g, '').slice(0, 24);
-        const open = s.date >= window.kxToday(); // смена сегодняшняя или завтрашняя: остаток впишут, когда её закроют
+        const open = s.date >= window.kxToday() && !nx; // смена идёт сейчас (следующей ещё нет): остаток впишут, когда её закроют
         if (/^Остаток KGS не записан/.test(n)) add(Object.assign({}, base, {group: 'Касса', type: 'Остаток не записан', level: open ? 'check' : 'error', text: n + (open ? '. Смена ещё не закрыта.' : '')}));
         else if (/^Остаток KGS/.test(n) && unfilled) add(Object.assign({}, base, {group: 'Касса', type: 'Остаток не вписан', level: 'check', amount: +s.calc_kgs,
           text: 'В строке «Остаток» записано 0, а по расчёту в кассе ' + f0(s.calc_kgs) + ' сом. ' + (handedOk ? 'Следующая смена приняла ровно ' + f0(nx.start_kgs) + ' сом: деньги, скорее всего, на месте.'
             : nx ? 'Следующая смена приняла ' + f0(nx.start_kgs) + ' сом.' : 'Следующей смены ещё нет: возможно, смена не закрыта.')}));
+        else if (/^Остаток KGS/.test(n) && startErr) add(Object.assign({}, base, {group: 'Касса', type: 'Неверный остаток на начало', level: 'check', amount: Math.abs(startGap),
+          text: 'Смена ' + pv.key + ' сдала ' + f0(pvClose) + ' сом, а эта смена записала, что приняла ' + f0(s.start_kgs) + '. Если взять ' + f0(pvClose) + ', касса сходится до сома: денег не пропало, ошибка в строке «приняли на начало».'}));
         else if (/^Остаток KGS/.test(n)) {
           const d = +s.diff_kgs;
           add(Object.assign({}, base, {group: 'Касса', type: d < 0 ? 'Недостача' : 'Излишек', level: d < 0 ? 'error' : 'check', amount: Math.abs(d), text: n}));
