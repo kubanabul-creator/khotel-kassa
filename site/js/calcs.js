@@ -562,6 +562,16 @@ window.kxNameKey = (name) => {
   const latin = /[a-z]/i.test(s);
   return [...s].map((ch) => latin ? (HG[ch] || ch) : (TR[ch.toLowerCase()] != null ? TR[ch.toLowerCase()] : ch)).join('').toLowerCase().replace(/[^a-z]/g, '');
 };
+// Строка табеля пришла из «ИИ-консьержа» (её пишет загрузчик, loader/concierge_tabel.py): на сайте её не меняют
+window.kxFromConcierge = (r) => String((r && r.id) || '').includes('|c:');
+// Строки табеля для показа и расчётов. Если человек есть в табеле консьержа, его пустая ручная строка за тот же месяц
+// лишняя (например, осталась от «+ Новый месяц»): она скрыта, в базе не трогается. Заполненная ручная строка остаётся.
+window.kxTabRows = (rows) => {
+  const con = rows.filter(window.kxFromConcierge);
+  if (!con.length) return rows;
+  const filled = (r) => Object.values(r.days || {}).some((v) => String(v == null ? '' : v).trim() !== '');
+  return rows.filter((r) => window.kxFromConcierge(r) || filled(r) || !con.some((c) => c.month === r.month && window.kxSameName(c.name, r.name)));
+};
 // Клетка табеля → {kind: work|off|train|mark|empty, hours}
 window.kxCell = (v) => {
   const t = String(v || '').trim().toLowerCase();
@@ -569,6 +579,10 @@ window.kxCell = (v) => {
   if (t === 'off' || t === 'вых' || t === 'в') return {kind: 'off', hours: 0};
   if (/^[cс]т/.test(t)) return {kind: 'train', hours: 0};
   if (/^увол/.test(t)) return {kind: 'fired', hours: 0};
+  // отметки из табеля «ИИ-консьержа»: отпуск, больничный, не вышел
+  if (t === 'отп') return {kind: 'mark', hours: 0, text: 'отпуск', short: 'О'};
+  if (t === 'б/л') return {kind: 'mark', hours: 0, text: 'больничный', short: 'Б'};
+  if (t === 'н') return {kind: 'mark', hours: 0, text: 'не вышел', short: 'Н'};
   if (/^[\d.,+\s]+$/.test(t)) { const h = t.split('+').reduce((a, x) => a + (parseFloat(x.replace(',', '.')) || 0), 0); return h > 0 ? {kind: 'work', hours: h} : {kind: 'off', hours: 0}; }
   return {kind: 'mark', hours: 0, text: String(v).trim()};
 };
@@ -607,7 +621,7 @@ dash.calc('tabsum', {
   title: 'Табель: итоги по сотрудникам',
   description: 'По каждому сотруднику и месяцу: рабочих дней, смен (часы ÷ норма), часов, выходных, стажировок, пометок; «Кол-во смен» и аванс из таблицы.',
   inputs: ['tabel'],
-  fn: (rows) => rows.map((r) => {
+  fn: (rows) => window.kxTabRows(rows).map((r) => {
     const norm = +r.norm_hours || 12, o = {work: 0, off: 0, train: 0, fired: 0, mark: 0, empty: 0, hours: 0, marks: [], done: 0, done_h: 0};
     const today = window.kxToday ? window.kxToday() : '9999';
     for (let d = 1; d <= (r.ndays || 31); d++) {
@@ -620,7 +634,7 @@ dash.calc('tabsum', {
     return {id: r.id, month: r.month, row_no: r.row_no, name: r.name, position: r.position || '', norm, days: r.days || {}, ndays: r.ndays || 31,
       fired: o.fired, work: o.work, done: o.done, done_shifts: Math.round(o.done_h / norm * 100) / 100, off: o.off, train: o.train, mark: o.mark, empty: o.empty, hours: o.hours, shifts: Math.round(o.hours / norm * 100) / 100,
       sheet_total: r.sheet_total == null ? null : +r.sheet_total, advance: r.advance == null ? null : +r.advance, note: r.note || '', marks: o.marks,
-      key: window.kxNameKey(r.name)};
+      key: window.kxNameKey(r.name), con: window.kxFromConcierge(r), loaded_at: r.loaded_at || null};
   })
 });
 dash.calc('tabanom', {
@@ -832,7 +846,7 @@ window.kxDept = (pos) => {
   // Порядок групп: Администрация, Ресепшен, Housekeeping, затем остальные
   if (/recep|ресеп/.test(t)) return [2, 'Ресепшен'];
   if (/bell|белл/.test(t)) return [4, 'Беллбои'];
-  if (/горнич|maid|хк|hk|house|хаус|техничк|прачк|laundry/.test(t)) return [3, 'Housekeeping'];
+  if (/горнич|maid|хк|hk|house|хаус|техничк|прачк|прачеч|laundry/.test(t)) return [3, 'Housekeeping'];
   if (/повар|кух|cook|chef|официант/.test(t)) return [5, 'Кухня'];
   if (/техник|охран|security|инженер/.test(t)) return [6, 'Техслужба и охрана'];
   if (/директор|бухгалт|управ|закуп|менедж|fom|admin/.test(t)) return [1, 'Администрация'];
