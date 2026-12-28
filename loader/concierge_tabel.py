@@ -5,11 +5,12 @@
 такой же — в Secrets консьержа). Ответ собирает его функция базы shift_export:
 
     {"month": "2027-01", "ndays": 31, "pay": "plan" | "fact", "norm": 12, "at": "...",
-     "rows": [{"id": "<логин>", "name": "...", "role": "front", "position": "Ресепшн", "active": true,
+     "rows": [{"id": "<логин>", "name": "...", "role": "front", "position": "Ресепшн", "active": true, "norm": 12,
                "days": {"1": "12", "2": "off", "3": "12+3", "4": "отп", "5": "б/л", "6": "стж", "7": "н"},
                "diff": [{"day": 3, "late": 20, "hours": 3, "absent": true, "note": "..."}], "checked": ["Имя"]}]}
 
 Клетки уже в виде «Кассы»: часы, off, отп — отпуск, б/л — больничный, стж — стажировка, н — не вышел.
+norm в строке — обычная длина плановой смены этого человека (смены = часы ÷ норма); нет её — берётся общая norm.
 Строки пишутся в ту же таблицу `timesheet`, id «ГГГГ-ММ|c:<логин>»: по «|c:» сайт узнаёт их и не даёт менять.
 Строки, которые вели в «Кассе» вручную, загрузчик не трогает. Аванс (`advance`) в строке консьержа вписывают на сайте:
 загрузчик это поле не присылает и поэтому не затирает.
@@ -61,6 +62,15 @@ def _hours(v):
     return ("%d" % v) if v == int(v) else ("%.1f" % v).replace(".", ",")
 
 
+def _norm(v):
+    """Норма выхода в часах: положительное число, иначе None (тогда сайт берёт 12)."""
+    try:
+        v = float(v)
+    except (TypeError, ValueError):
+        return None
+    return v if 0 < v <= 24 else None
+
+
 def note_of(row, pay):
     """Коротко, чем месяц отличался от графика: это видно в «Кассе» рядом с человеком."""
     diff = row.get("diff") or []
@@ -106,7 +116,7 @@ def parse(data):
         rows.append({
             "id": month + MARK + login, "month": month, "sheet": SHEET, "row_no": None,
             "name": name or login, "position": re.sub(r"\s+", " ", str(r.get("position") or "")).strip() or None,
-            "norm_hours": float(norm) if norm else None, "days": days, "ndays": ndays,
+            "norm_hours": _norm(r.get("norm")) or _norm(norm), "days": days, "ndays": ndays,
             "note": note_of(r, data.get("pay")),
         })
     return rows

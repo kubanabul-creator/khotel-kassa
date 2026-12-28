@@ -1270,14 +1270,18 @@ if (payAll) payAll.addEventListener('change', () => {
   tabRows(tabSel()).forEach((r) => { if (payAll.checked) paySel.add(payKey(r)); else paySel.delete(payKey(r)); });
   savePaySel(); window.kxRerender();
 });
-const staffFor = (r) => {
+const staffMatch = (r) => {
   const same = baseRows('staff').filter((x) => window.kxSameName(x.full_name, r.name));
-  return same.find((x) => window.kxPosKey(x.position) === window.kxPosKey(r.position)) || same[0] || null;
+  const pos = same.filter((x) => window.kxPosKey(x.position) === window.kxPosKey(r.position));
+  // Имя из ИИ-консьержа бывает одним словом. Если под него подходит несколько человек из штатного, ставку не угадываем
+  if (r.con && (pos.length > 1 || (!pos.length && same.length > 1))) return {st: null, amb: (pos.length ? pos : same).map((x) => x.full_name)};
+  return {st: pos[0] || same[0] || null, amb: null};
 };
+const staffFor = (r) => staffMatch(r).st;
 const payRows = () => {
   const lk = tabLink();
   return sortTab(tabRows(tabSel())).filter((r) => paySel.has(payKey(r))).map((r) => {
-    const st = staffFor(r), l = lk.get(r.id) || {cash_adv: 0};
+    const sm = staffMatch(r), st = sm.st, l = lk.get(r.id) || {cash_adv: 0};
     const rate = st && st.shift_rate != null ? +st.shift_rate : null, sal = st && st.salary != null ? +st.salary : null;
     const fixed = st && (sal != null || st.salary_usd != null || st.bonus_pct != null);
     let now, month;
@@ -1291,7 +1295,7 @@ const payRows = () => {
       now = month == null ? null : month * frac;
     } else { now = null; month = null; }
     const adv = Math.max(+r.advance || 0, +l.cash_adv || 0);
-    return {r, st, rate, sal, now, month, adv, cash_adv: +l.cash_adv || 0, pay: month == null ? null : month - adv, position: r.position};
+    return {r, st, amb: sm.amb, rate, sal, now, month, adv, cash_adv: +l.cash_adv || 0, pay: month == null ? null : month - adv, position: r.position};
   });
 };
 live('pay-count', (el) => { const n = payRows().length; el.textContent = n ? '(' + n + ')' : ''; });
@@ -1338,7 +1342,8 @@ live('pay-rows', (tb) => {
     tdNode(tr, person(x.r.name)); td(tr, x.r.position);
     td(tr, x.r.done, 'num'); td(tr, x.r.done_shifts, 'num'); td(tr, x.r.hours, 'num');
     td(tr, x.rate, 'num'); td(tr, x.sal, 'num');
-    if (x.month == null) { const c = td(tr, 'ставка не задана', 'warn'); c.colSpan = 2; c.title = 'Впишите ставку за смену или оклад в «Штатном расписании»'; }
+    if (x.amb) { const c = td(tr, 'ставка не определена', 'warn'); c.colSpan = 2; c.title = 'В «Штатном расписании» под имя «' + x.r.name + '» подходят: ' + x.amb.join(', ') + '. Запишите в ИИ-консьерже имя с фамилией.'; }
+    else if (x.month == null) { const c = td(tr, 'ставка не задана', 'warn'); c.colSpan = 2; c.title = 'Впишите ставку за смену или оклад в «Штатном расписании»'; }
     else { td(tr, x.now, 'num'); td(tr, x.month, 'num'); }
     const ac = td(tr, x.adv, 'num'); ac.title = 'Аванс по табелю ' + fmt(+x.r.advance || 0) + ', из кассы ' + fmt(x.cash_adv);
     const pc = td(tr, x.pay, 'num'); if (x.pay != null) pc.classList.add('strong');
@@ -1357,7 +1362,7 @@ if (payXlsx) payXlsx.onclick = () => {
   const m = tabSel();
   const data = [['Сотрудник', 'Должность', 'Отработано дней', 'Отработано смен', 'Часов', 'Смен по графику', 'Ставка за смену', 'Оклад', 'Начислено на сегодня', 'Начислено за месяц', 'Аванс по табелю', 'Аванс из кассы', 'Удержан аванс', 'К выплате']]
     .concat(rows.map((x) => [x.r.name, x.r.position, x.r.done, x.r.done_shifts, x.r.hours, x.r.shifts, x.rate == null ? '' : x.rate, x.sal == null ? '' : x.sal,
-      x.now == null ? '' : Math.round(x.now), x.month == null ? '' : Math.round(x.month), +x.r.advance || 0, x.cash_adv, x.adv, x.pay == null ? 'ставка не задана' : Math.round(x.pay)]));
+      x.now == null ? '' : Math.round(x.now), x.month == null ? '' : Math.round(x.month), +x.r.advance || 0, x.cash_adv, x.adv, x.pay == null ? (x.amb ? 'ставка не определена: в штатном несколько человек с таким именем' : 'ставка не задана') : Math.round(x.pay)]));
   window.kxDownload(window.kxXlsx([{name: 'Зарплата ' + m, rows: data, widths: [28, 12, 10, 10, 8, 10, 10, 10, 12, 12, 12, 12, 12, 12]}]), 'Зарплата K Hotel ' + monLabel(m) + '.xlsx');
 };
 live('tabel-rows', (tb) => {
