@@ -235,7 +235,7 @@
 <div class="card-h"><div><h2>Поступления по дням</h2><p class="sub">Каждый день периода: сколько пришло наличными и на какой банк, в сомах.</p></div></div>
 <div class="scroll">
 <table data-source="incdaily" data-row-key="day">
-<thead><tr><th data-field="day">День</th><th class="num" data-field="cash">Наличные</th><th class="num" data-field="optima">Оптима</th><th class="num" data-field="kicb">KICB</th><th class="num" data-field="kkb">ККБ</th><th class="num" data-field="dingo">Dingo</th><th class="num" data-field="dirqr">Директор QR</th><th class="num" data-field="unknown">Банк не указан</th><th class="num" data-field="total">Итого, сом</th><th class="num" data-field="usd">USD</th></tr></thead>
+<thead><tr><th data-field="day">День</th><th class="num" data-field="cash">Наличные</th><th class="num" data-field="optima">Оптима</th><th class="num" data-field="kicb">KICB</th><th class="num" data-field="kkb">ККБ</th><th class="num" data-field="bakai">Бакай</th><th class="num" data-field="mbank">MBank</th><th class="num" data-field="dingo">Dingo</th><th class="num" data-field="dirqr">Директор QR</th><th class="num" data-field="unknown">Банк не указан</th><th class="num" data-field="total">Итого, сом</th><th class="num" data-field="usd">USD</th></tr></thead>
 <tbody data-draw="incdaily-rows"></tbody>
 </table>
 </div>
@@ -252,7 +252,7 @@
 </div>
 </div>
 <div class="card" id="nobank">
-<div class="card-h"><div><h2>Безнал без банка в примечании</h2><p class="sub">Чтобы отчёт был точным, пишите в примечании банк: Оптима, KICB, ККБ, Dingo или «директор QR».</p></div></div>
+<div class="card-h"><div><h2>Безнал без банка в примечании</h2><p class="sub">Чтобы отчёт был точным, пишите в примечании банк: Оптима, KICB, ККБ, Бакай, MBank, Dingo или «директор QR».</p></div></div>
 <div class="scroll">
 <table class="cards-m" data-source="ops" data-row-key="n">
 <thead><tr><th data-field="day">День</th><th data-field="shift">Смена</th><th data-field="item">Номер</th><th data-field="category">Вид</th><th class="num" data-field="amount">Сумма</th><th data-field="note">Примечание</th></tr></thead>
@@ -365,8 +365,13 @@
 </div>
 
 <div class="card" id="buh-anom-card">
-<div class="card-h"><div><h2><span class="hi" style="--c:var(--orange)"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/></svg></span>Нестыковки <span class="rday" data-draw="buh-anom-title" data-source="buhanom"></span></h2><p class="sub">Сверка с кассой ресепшена и проверка самой таблицы. Сначала серьёзные. Статус можно поставить прямо здесь, он общий с вкладкой «Нестыковки».</p></div></div>
+<div class="card-h"><div><h2><span class="hi" style="--c:var(--orange)"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/></svg></span>Нестыковки <span class="rday" data-draw="buh-anom-title" data-source="buhanom"></span></h2><p class="sub">Сверка с кассой ресепшена и проверка самой таблицы. Сначала серьёзные. Статус можно поставить прямо здесь, он общий с вкладкой «Нестыковки». Разобранное можно убрать в архив.</p></div></div>
 <div data-draw="buh-anom" data-source="buhanom"></div>
+</div>
+
+<div class="card" id="buh-sv-card">
+<div class="card-h"><div><h2><span class="hi" style="--c:var(--blue)"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7h13l-3-3M17 17H4l3 3"/></svg></span>Сверка доходов с ресепшеном <span class="rday" data-draw="buh-sv-title" data-source="buh"></span></h2><p class="sub">Ресепшен пишет оплату в день, когда её принял, бухгалтер — когда деньги пришли на счёт. Поэтому сверяются итоги за период, а сдвиг по дням ошибкой не считается.</p></div></div>
+<div data-draw="buh-sv" data-source="buh"></div>
 </div>
 
 <div class="card">
@@ -739,7 +744,7 @@
 <summary>Как считаются цифры</summary>
 <p>Данные берутся из Google-таблицы «Касса декабрь», из всех листов смен вида «ДД.ММ.ГГГГ А» и «ДД.ММ.ГГГГ В». Скрипт загрузки переносит их в базу раз в час, время последней загрузки показано под заголовком.</p>
 <p>Поступления: наличные в сомах и оплаты картой и QR. Доллары считаются отдельно, размен валюты в поступления не входит. Расходы: всё, что выдано из кассы в сомах, кроме размена валюты, сдачи гостю и инкассации (наличные, сданные владельцу). Остаток наличных: записанный кассиром на конец последней смены; если не записан, берётся расчётный.</p>
-<p>Банк по безналу определяется по примечанию (KICB, Оптима, ККБ, Dingo, «директор кюар»), иначе платёж попадает в «Банк не указан». Способ оплаты: «QR», если в примечании есть QR или «кюар»; «Карта», если есть card или «карта».</p>
+<p>Банк по безналу определяется по примечанию (KICB или «кисб», Оптима, ККБ, Бакай, MBank, Dingo, «директор кюар»), иначе платёж попадает в «Банк не указан». Способ оплаты: «QR», если в примечании есть QR или «кюар»; «Карта», если есть card или «карта».</p>
 <p>Сравнение на карточках: для дня — с предыдущим днём, для месяца — с теми же числами прошлого месяца. На «Неделе» — с теми же днями неделей раньше.</p>
 <p>Прогноз на месяц: средние поступления и расходы за день с данными, умноженные на оставшиеся дни месяца. «По дням недели» считается по всем данным, а не по выбранному периоду.</p>
 <p>«Обзор», «Откуда деньги» и «Расходы» показывают период из списка вверху. «Неделя» показывает неделю с понедельника по воскресенье, по умолчанию последнюю.</p>

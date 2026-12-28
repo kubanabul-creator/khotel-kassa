@@ -1,5 +1,9 @@
 {
 const NOT_REVENUE = ['Размен валюты'];
+// Источники поступлений в одном порядке для всех таблиц. Банк, которого сайт ещё не знает, идёт в «Не указан», а не ломает расчёт
+const SOURCES = ['Наличные', 'Оптима', 'KICB', 'ККБ', 'Бакай', 'MBank', 'Dingo', 'Директор QR', 'Не указан'];
+const srcOf = (r) => (r.method === 'Наличные' ? 'Наличные' : SOURCES.includes(r.channel) ? r.channel : 'Не указан');
+window.kxSources = SOURCES; window.kxSrcOf = srcOf;
 const NOT_COST = ['Размен валюты', 'Сдача гостю', 'Инкассация'];
 window.kxPick = (dates, p) => {
   if (p === 'all') return dates.slice();
@@ -92,7 +96,7 @@ dash.calc('channels', {
     const sel = window.kxPick([...new Set(ops.map((r) => r.date))].sort(), dash.params().day || 'last');
     const m = new Map();
     ops.filter((r) => sel.includes(r.date) && r.kind === 'Приход' && r.currency === 'KGS' && !NOT_REVENUE.includes(r.category))
-      .forEach((r) => { const k = r.method === 'Наличные' ? 'Наличные' : r.channel; m.set(k, (m.get(k) || 0) + (+r.amount_kgs)); });
+      .forEach((r) => { const k = srcOf(r); m.set(k, (m.get(k) || 0) + (+r.amount_kgs)); });
     const total = [...m.values()].reduce((a, b) => a + b, 0);
     return [...m].map(([channel, amount]) => ({channel, amount, share: total ? amount / total : 0})).sort((a, b) => b.amount - a.amount);
   }
@@ -104,10 +108,10 @@ dash.calc('sources', {
   inputs: ['ops'],
   fn: (ops) => {
     const sel = window.kxPick([...new Set(ops.map((r) => r.date))].sort(), dash.params().day || 'last');
-    const ORDER = ['Наличные', 'Оптима', 'KICB', 'ККБ', 'Dingo', 'Директор QR', 'Не указан'];
+    const ORDER = SOURCES;
     const rows = ORDER.map((source) => ({source, qr: 0, card: 0, nopay: 0, total: 0, count: 0}));
     ops.filter((r) => sel.includes(r.date) && r.kind === 'Приход' && r.currency === 'KGS' && !NOT_REVENUE.includes(r.category)).forEach((r) => {
-      const row = rows[ORDER.indexOf(r.method === 'Наличные' ? 'Наличные' : r.channel)];
+      const row = rows[ORDER.indexOf(srcOf(r))];
       const v = +r.amount_kgs;
       row.total += v; row.count += 1;
       if (r.method !== 'Наличные') { if (r.pay === 'QR') row.qr += v; else if (r.pay === 'Карта') row.card += v; else row.nopay += v; }
@@ -147,16 +151,16 @@ dash.calc('incdaily', {
   inputs: ['ops', 'daily'],
   fn: (ops, daily) => {
     const sel = window.kxPick(daily.map((d) => d.date), dash.params().day || 'last');
-    const KEY = {'Наличные': 'cash', 'Оптима': 'optima', 'KICB': 'kicb', 'ККБ': 'kkb', 'Dingo': 'dingo', 'Директор QR': 'dirqr', 'Не указан': 'unknown'};
+    const KEY = {'Наличные': 'cash', 'Оптима': 'optima', 'KICB': 'kicb', 'ККБ': 'kkb', 'Бакай': 'bakai', 'MBank': 'mbank', 'Dingo': 'dingo', 'Директор QR': 'dirqr', 'Не указан': 'unknown'};
     const WD = ['вс', 'пн', 'вт', 'ср', 'чт', 'пт', 'сб'];
-    const blank = () => ({cash: 0, optima: 0, kicb: 0, kkb: 0, dingo: 0, dirqr: 0, unknown: 0, total: 0, usd: 0});
+    const blank = () => ({cash: 0, optima: 0, kicb: 0, kkb: 0, bakai: 0, mbank: 0, dingo: 0, dirqr: 0, unknown: 0, total: 0, usd: 0});
     const rows = daily.filter((d) => sel.includes(d.date)).map((d) => ({day: d.day, date: d.date, wd: WD[new Date(d.date + 'T00:00:00Z').getUTCDay()], ...blank()}));
     const tot = {day: 'Итого', date: '', wd: '', ...blank()};
     ops.filter((r) => sel.includes(r.date) && r.kind === 'Приход' && !NOT_REVENUE.includes(r.category)).forEach((r) => {
       const row = rows.find((x) => x.date === r.date);
       if (r.currency === 'USD') { row.usd += +r.amount; tot.usd += +r.amount; return; }
       if (r.currency !== 'KGS') return;
-      const k = KEY[r.method === 'Наличные' ? 'Наличные' : r.channel];
+      const k = KEY[srcOf(r)];
       row[k] += +r.amount_kgs; row.total += +r.amount_kgs; tot[k] += +r.amount_kgs; tot.total += +r.amount_kgs;
     });
     return rows.length > 1 ? [...rows, tot] : rows;
@@ -221,14 +225,14 @@ dash.calc('weekin', {
   inputs: ['ops', 'daily'],
   fn: (ops, daily) => {
     const days = window.kxWeek(daily.map((d) => d.date), dash.params().week);
-    const ORDER = ['Наличные', 'Оптима', 'KICB', 'ККБ', 'Dingo', 'Директор QR', 'Не указан'];
+    const ORDER = SOURCES;
     const blank = (source) => ({source, d0: 0, d1: 0, d2: 0, d3: 0, d4: 0, d5: 0, d6: 0, total: 0});
     const rows = ORDER.map(blank), tot = blank('Итого поступлений'), usd = blank('Доллары, USD (не в итоге)');
     ops.filter((r) => days.includes(r.date) && r.kind === 'Приход' && !NOT_REVENUE.includes(r.category)).forEach((r) => {
       const k = 'd' + days.indexOf(r.date);
       if (r.currency === 'USD') { usd[k] += +r.amount; usd.total += +r.amount; return; }
       if (r.currency !== 'KGS') return;
-      const row = rows[ORDER.indexOf(r.method === 'Наличные' ? 'Наличные' : r.channel)];
+      const row = rows[ORDER.indexOf(srcOf(r))];
       row[k] += +r.amount_kgs; row.total += +r.amount_kgs; tot[k] += +r.amount_kgs; tot.total += +r.amount_kgs;
     });
     const out = rows.filter((r) => r.total);
@@ -731,10 +735,100 @@ dash.calc('payanom', {
 // То же правило, что NOT_COST на вкладке «Расходы»: в суммы расходов такие записи не входят.
 window.kxBuhMove = (r) => r.kind === 'out' && (/инкас|размен|конверт|^\s*сдача/i.test(r.category || '') || /^\s*(сдача|размен|конверт)/i.test(r.counterparty || '') || /возврат в кассу/i.test(r.note || ''));
 
+// Сверка доходов: бухгалтер и ресепшен. Ресепшен пишет оплату в день, когда её принял, бухгалтер — когда деньги
+// пришли на счёт. Поэтому сравниваются итоги за период, а сдвиг по дням ошибкой не считается.
+const BUH_ACC = [[/оптима|optima/i, 'Оптима'], [/кисб|кицб|kicb|kisb/i, 'KICB'], [/бакай|bakai/i, 'Бакай'], [/мбанк|м-банк|mbank|m-bank/i, 'MBank'],
+  [/ккб|kkb/i, 'ККБ'], [/dingo|динго/i, 'Dingo'], [/дир/i, 'Директор QR']];
+// За сколько дней деньги доходят до бухгалтера: наличные и валюта — до недели (инкассация), безнал — до 4 дней (выходные)
+window.kxBuhLag = (acc) => (acc === 'Наличные' || /^[A-Z]{3}$/.test(acc) ? 7 : 4);
+window.kxAccName = (acc) => (/^[A-Z]{3}$/.test(acc) ? 'Наличные, ' + acc : acc === 'Не указан' ? 'Безнал без банка' : acc);
+// Обе стороны в одном виде: {date, acc, cur, side: 'buh' | 'rec', amount}. acc — «Наличные», банк или код валюты
+window.kxIncomeSides = (buh, ops) => {
+  const out = [];
+  buh.filter((r) => r.kind === 'in' && r.date).forEach((r) => {
+    const m = BUH_ACC.find((x) => x[0].test(r.account || ''));
+    out.push({date: r.date, side: 'buh', cur: r.currency, amount: +r.amount,
+      acc: r.currency !== 'KGS' ? r.currency : r.account === 'Наличные' ? 'Наличные' : m ? m[1] : (r.account || 'Без названия')});
+  });
+  ops.filter((o) => o.kind === 'Приход' && !NOT_REVENUE.includes(o.category)).forEach((o) => {
+    out.push({date: o.date, side: 'rec', cur: o.currency, amount: +o.amount,
+      acc: o.method === 'Наличные' ? (o.currency === 'KGS' ? 'Наличные' : o.currency) : srcOf(o)});
+  });
+  return out;
+};
+// Пояснение к строке сверки простыми словами (одно и то же во вкладке «Бухгалтерия» и в «Нестыковках»)
+window.kxIncomeWhy = (r) => {
+  const f0 = (v) => Math.round(+v).toLocaleString('ru-RU').replace(/[,\u00a0\u202f]/g, ' ');
+  const u = r.cur === 'KGS' ? ' сом' : ' ' + r.cur, a = f0(Math.abs(r.diff)) + u, g = f0(Math.abs(r.gap)) + u;
+  const dd = (r.days || []).slice(0, 4).map((d) => d.slice(8) + '.' + d.slice(5, 7)).join(', ') + ((r.days || []).length > 4 ? ' и ещё ' + (r.days.length - 4) : '');
+  if (r.state === 'eq') return 'Итоги равны.';
+  if (r.state === 'way') return 'Ресепшен принял на ' + a + ' больше: это оплаты последних дней периода, бухгалтер записал их позже или они ещё не дошли.';
+  if (r.state === 'late') return 'У бухгалтера на ' + a + ' больше: это оплаты, которые ресепшен принял перед началом периода.';
+  if (r.state === 'pool') return 'У бухгалтера на ' + a + ' больше: похоже, это безнал, где ресепшен не указал банк.';
+  if (r.state === 'nobuh') return r.acc === 'Не указан' ? 'Ресепшен не указал банк. Эти деньги пришли в один из банков.' : 'В таблице бухгалтера такой колонки нет: сверить не с чем.';
+  if (r.state === 'norec') return 'В кассе ресепшена такого источника нет: в примечаниях его не пишут.';
+  return r.gap > 0 ? 'Не поступило ' + g + (dd ? ': оплаты ресепшена за ' + dd + ' у бухгалтера не найдены.' : '.')
+    : 'У бухгалтера на ' + g + ' больше, чем принял ресепшен' + (dd ? ': поступления за ' + dd + ' в кассе ресепшена не найдены.' : '.')
+      + (r.pool > 1 || r.prev > 1 ? ' Ещё ' + f0(r.prev + r.pool) + u + ' покрывают оплаты перед началом периода' + (r.pool > 1 ? ' и безнал без банка.' : '.') : '');
+};
+// Модель сверки: по каждому счёту дни ресепшена и дни бухгалтера, сопоставленные между собой.
+// Поступление бухгалтера за день ищет у ресепшена день или несколько дней подряд с той же суммой, не раньше чем за lag дней до него;
+// берётся самый ранний подходящий (деньги приходят по очереди). Что не нашло пары, остаётся «остатком» и сверяется по итогам.
+window.kxIncomeModel = (buh, ops) => {
+  const shift = (iso, n) => { const d = new Date(iso + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+  const acc = new Map();
+  window.kxIncomeSides(buh, ops).forEach((x) => {
+    if (!(x.amount > 0)) return;
+    let A = acc.get(x.acc); if (!A) { A = {acc: x.acc, cur: x.cur, lag: window.kxBuhLag(x.acc), rec: new Map(), buh: new Map()}; acc.set(x.acc, A); }
+    A[x.side].set(x.date, (A[x.side].get(x.date) || 0) + x.amount);
+  });
+  acc.forEach((A) => {
+    const byDate = (m) => [...m].sort((x, y) => (x[0] < y[0] ? -1 : 1));
+    A.rec = byDate(A.rec).map(([date, amount]) => ({date, amount, to: null}));     // to — день, когда эти деньги записал бухгалтер
+    A.buh = byDate(A.buh).map(([date, amount]) => ({date, amount, from: null}));   // from — первый из дней ресепшена, которые он закрыл
+    A.buh.forEach((bx) => {
+      const min = shift(bx.date, -A.lag), cand = A.rec.filter((r) => !r.to && r.date >= min && r.date <= bx.date);
+      for (let i = 0; i < cand.length; i++) {
+        let sum = 0, j = i;
+        while (j < cand.length && sum < bx.amount - 1) sum += cand[j++].amount;
+        if (Math.abs(sum - bx.amount) <= 1) { for (let k = i; k < j; k++) cand[k].to = bx.date; bx.from = cand[i].date; return; }
+      }
+    });
+  });
+  return acc;
+};
+// Сверка за отрезок [a, b] по каждому счёту. rec и buh — итоги сторон, diff — их разница. state:
+//   eq — итоги равны; way — ресепшен принял больше: оплаты конца отрезка, бухгалтер записал их позже или они ещё в пути;
+//   late — у бухгалтера больше: это оплаты, принятые перед началом отрезка; pool — лишнее у бухгалтера покрывается безналом без банка;
+//   bad — остаток без пары переносом дат не объяснить (gap — сколько, со знаком; days — дни этих записей);
+//   nobuh — у бухгалтера нет такой колонки; norec — в кассе ресепшена нет такого источника.
+window.kxIncomeCheck = (model, a, b) => {
+  const shift = (iso, n) => { const d = new Date(iso + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+  const inW = (x) => x.date >= a && x.date <= b, tot = (l) => l.reduce((t, x) => t + x.amount, 0);
+  const rank = (acc) => { const i = SOURCES.indexOf(acc); return i >= 0 ? i : /^[A-Z]{3}$/.test(acc) ? 100 : 50; };
+  const none = model.get('Не указан');
+  return [...model.values()].filter((A) => A.rec.some(inW) || A.buh.some(inW)).sort((x, y) => rank(x.acc) - rank(y.acc) || (x.acc < y.acc ? -1 : 1)).map((A) => {
+    const lag = A.lag, bank = A.cur === 'KGS' && A.acc !== 'Наличные' && A.acc !== 'Не указан';
+    const rw = A.rec.filter(inW), bw = A.buh.filter(inW), rec = tot(rw), buh = tot(bw), diff = rec - buh;
+    const uR = rw.filter((x) => !x.to), uB = bw.filter((x) => !x.from), D = tot(uR) - tot(uB);
+    const fresh = uR.filter((x) => x.date > shift(b, -lag)), tail = tot(fresh);
+    const prev = tot(A.rec.filter((x) => !x.to && x.date >= shift(a, -lag) && x.date < a));
+    const pool = bank && none ? tot(none.rec.filter((x) => x.date >= shift(a, -lag) && x.date <= b)) : 0;
+    let state, gap = 0, days = [];
+    if (!A.buh.length) state = 'nobuh';
+    else if (!A.rec.length) state = 'norec';
+    else if (D > tail + 1) { state = 'bad'; gap = D - tail; days = uR.filter((x) => !fresh.includes(x)).map((x) => x.date); }
+    else if (-D > prev + pool + 1) { state = 'bad'; gap = D + prev + pool; days = uB.map((x) => x.date); }
+    else if (-D > prev + 1) state = 'pool';
+    else state = Math.abs(diff) <= 1 ? 'eq' : diff > 0 ? 'way' : 'late';
+    return {acc: A.acc, cur: A.cur, lag, rec, buh, diff, tail, prev, pool, state, gap, days};
+  });
+};
+
 // Таблица бухгалтера «Расходы и Доходы»: сверка с кассой ресепшена и внутри самой таблицы
 dash.calc('buhanom', {
   title: 'Бухгалтерия: нестыковки',
-  description: 'ИТОГО в листе «Доходы» не равно сумме по дням своего месяца или не заполнено; наличные у бухгалтера не совпадают с приходом наличных по кассе ресепшена; расход «из кассы» не найден в кассе ресепшена; расход без даты; расход от 5 000 сом без контрагента и примечания; одинаковая запись дважды.',
+  description: 'ИТОГО в листе «Доходы» не равно сумме по дням своего месяца или не заполнено; доходы по счёту за месяц не сходятся с кассой ресепшена (сдвиг по дням ошибкой не считается); расход «из кассы» не найден в кассе ресепшена; расход без даты; расход от 5 000 сом без контрагента и примечания; одинаковая запись дважды.',
   inputs: ['buh', 'ops'],
   fn: (buh, ops) => {
     const out = [], f0 = (v) => Math.round(+v).toLocaleString('ru-RU').replace(/,/g, ' ');
@@ -773,19 +867,26 @@ dash.calc('buhanom', {
         });
       });
     });
-    // 2. Наличные у бухгалтера против прихода наличных в кассу ресепшена, по дням
-    const days = inc.filter((r) => r.account === 'Наличные' && r.date).map((r) => r.date).sort();
-    if (days.length) {
-      const from = days[0], to = days[days.length - 1], b = new Map(), k = new Map();
-      inc.filter((r) => r.account === 'Наличные' && r.currency === 'KGS' && r.date).forEach((r) => b.set(r.date, (b.get(r.date) || 0) + +r.amount));
-      ops.filter((o) => o.kind === 'Приход' && o.channel === 'Касса' && o.currency === 'KGS' && o.date >= from && o.date <= to)
-        .forEach((o) => k.set(o.date, (k.get(o.date) || 0) + +o.amount));
-      [...new Set([...b.keys(), ...k.keys()])].sort().forEach((d) => {
-        const x = b.get(d) || 0, y = k.get(d) || 0;
-        if (Math.abs(x - y) > 1)
-          add({k: 'B|cash|' + d, date: d, day: dm(d), key: 'Наличные', level: Math.abs(x - y) >= 3000 ? 'error' : 'check', type: 'Наличные не сходятся с кассой',
-            amount: Math.abs(x - y), text: 'У бухгалтера наличными ' + f0(x) + ' сом, а по кассе ресепшена приход наличными ' + f0(y) + ' сом (разница ' + sg(x - y) + ').'});
-      });
+    // 2. Доходы: итог бухгалтера против итога кассы ресепшена, по счетам за месяц (правило — в kxIncomeCheck выше).
+    //    День в день не сравниваем: ресепшен пишет оплату, когда принял, бухгалтер — когда деньги пришли на счёт.
+    const model = window.kxIncomeModel(buh, ops), all = [...model.values()];
+    const bd = all.flatMap((A) => A.buh.map((x) => x.date)).sort(), rd = all.flatMap((A) => A.rec.map((x) => x.date)).sort();
+    if (bd.length && rd.length) {
+      // с начала месяца первой записи бухгалтера (если касса ресепшена к этому дню уже велась) по её последнюю запись
+      const m0 = bd[0].slice(0, 7) + '-01', from = m0 > rd[0] ? m0 : rd[0], to = bd[bd.length - 1];
+      const endOf = (m) => m + '-' + String(new Date(Date.UTC(+m.slice(0, 4), +m.slice(5, 7), 0)).getUTCDate()).padStart(2, '0');
+      const nextMon = (m) => new Date(Date.UTC(+m.slice(0, 4), +m.slice(5, 7), 1)).toISOString().slice(0, 7);
+      for (let mon = from.slice(0, 7); mon <= to.slice(0, 7); mon = nextMon(mon)) {
+        const a = mon + '-01' > from ? mon + '-01' : from, b = endOf(mon) < to ? endOf(mon) : to;
+        const part = a !== mon + '-01' || b !== endOf(mon);
+        const monName = MON[+mon.slice(5) - 1] + ' ' + mon.slice(0, 4) + (part ? ' (' + dm(a) + '–' + dm(b) + ')' : '');
+        window.kxIncomeCheck(model, a, b).filter((r) => r.state === 'bad').forEach((r) => {
+          const u = r.cur === 'KGS' ? ' сом' : ' ' + r.cur, g = Math.abs(r.gap);
+          add({k: 'B|inc|' + mon + '|' + r.acc, date: b, day: mon.slice(5) + '.' + mon.slice(0, 4), key: 'месяц', level: r.cur !== 'KGS' || g >= 3000 ? 'error' : 'check',
+            type: 'Доходы не сходятся с кассой', amount: r.cur === 'KGS' ? g : null,
+            text: window.kxAccName(r.acc) + ', ' + monName + ': ресепшен принял ' + f0(r.rec) + u + ', у бухгалтера поступило ' + f0(r.buh) + u + '. ' + window.kxIncomeWhy(r)});
+        });
+      }
     }
     // 3. Расход «из кассы» есть у бухгалтера, но не найден в кассе ресепшена (±3 дня, та же сумма)
     const NOT = ['Инкассация', 'Сдача гостю', 'Размен валюты'];

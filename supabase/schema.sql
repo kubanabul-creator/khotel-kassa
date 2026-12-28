@@ -404,3 +404,8 @@ grant select on public.buh_ops to authenticated;
 -- Приём данных: public.onec_load(p_secret, p_data) заменяет содержимое всех таблиц onec_* за один раз. В базе лежит только
 -- SHA-256 ключа (private.onec_key); отключить приём: delete from private.onec_key.
 -- Полный текст — в миграциях проекта: onec_tables, onec_load, onec_employees_salary_type.
+
+-- ===== Архив нестыковок (28.12.2026) =====
+-- Разобранную нестыковку бухгалтерии можно убрать из списков: сайт ставит время в archived_at, «вернуть» — снова null.
+-- Строка не удаляется, статус и кто его поставил остаются. Права прежние: пишет тот, кому можно менять статусы.
+alter table public.anom_status add column if not exists archived_at timestamptz;

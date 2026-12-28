@@ -708,3 +708,9 @@ html,body{margin:0;padding:0}
 .kx #tab-onec .scroll td:first-child{white-space:normal}
 .kx #tab-onec .find{width:100%;flex:1 1 100%}
 }
+/* Архив нестыковок бухгалтерии и сверка доходов с ресепшеном */
+.kx .arch-tools{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}
+.kx .arch-tools .btn.on{border-color:var(--blue);color:var(--blue)}
+.kx tr.arch-bar td{padding:10px 12px;background:var(--soft)}
+.kx td.archc{white-space:nowrap}
+.kx table.sv tr.sv-bad td.lbl{color:var(--red)}

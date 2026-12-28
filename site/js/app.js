@@ -96,6 +96,13 @@
     return data;
   };
   window.kxReloadStatuses = loadStatuses;
+  // Архив нестыковок: отметка archived_at в той же таблице статусов. rows: [{key, status}], on — убрать в архив или вернуть
+  window.kxArchive = async (rows, on) => {
+    const at = on ? new Date().toISOString() : null;
+    const {data, error} = await sb.from('anom_status').upsert(rows.map((r) => ({key: r.key, status: r.status || '', archived_at: at})), {onConflict: 'key'}).select();
+    if (error) throw error;
+    return data;
+  };
   // Запись с сайта: табель и штатное расписание (права проверяет база)
   const one = async (q) => { const {data, error} = await q; if (error) throw error; return data; };
   window.kxAccess = {
@@ -149,6 +156,7 @@
     if (!C.cash) {
       // Без кассы: только разрешённые разделы, остальное — пустое
       ['shifts', 'ops', 'astatus'].forEach((k) => dash.setBase(k, []));
+      if (C.buh) loadStatuses(); // архив нестыковок бухгалтерии виден и без доступа к кассе
       if (!C.tabel) dash.setBase('staff', []);
       if (!C.rooms) dash.setBase('rooms', []);
       if (!C.tabelCal) dash.setBase('tabel', []);
