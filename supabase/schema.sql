@@ -237,6 +237,31 @@ $$;
 revoke all on function public.tabel_set_day(text, int, text) from public, anon;
 grant execute on function public.tabel_set_day(text, int, text) to authenticated;
 
+-- ===== Табель из ИИ-консьержа (28.12.2026) =====
+-- Строки timesheet с id «ГГГГ-ММ|c:логин» пишет загрузчик из консьержа (loader/concierge_tabel.py): смены ставят там.
+-- Вошедший на сайт сотрудник может поменять в такой строке только аванс; добавить, удалить или поменять дни не может.
+-- Загрузчик (service_role) и правки из панели Supabase под запрет не попадают. Сайт и без этого триггера такие строки
+-- не редактирует: триггер закрывает то же самое на стороне базы.
+create or replace function private.timesheet_concierge_lock() returns trigger language plpgsql set search_path = '' as $$
+begin
+  if coalesce(auth.jwt() ->> 'role', '') <> 'authenticated' then
+    return case when tg_op = 'DELETE' then old else new end;
+  end if;
+  if tg_op = 'INSERT' then
+    if new.id like '%|c:%' then raise exception 'Строки табеля из ИИ-консьержа добавляет только загрузчик'; end if;
+    return new;
+  end if;
+  if old.id like '%|c:%' and (tg_op = 'DELETE'
+     or (to_jsonb(new) - 'advance' - 'updated_by' - 'updated_at') is distinct from (to_jsonb(old) - 'advance' - 'updated_by' - 'updated_at')) then
+    raise exception 'Смены этого сотрудника ставят в ИИ-консьерже';
+  end if;
+  return case when tg_op = 'DELETE' then old else new end;
+end $$;
+revoke all on function private.timesheet_concierge_lock() from public, anon, authenticated;
+drop trigger if exists timesheet_concierge_lock on public.timesheet;
+create trigger timesheet_concierge_lock before insert or update or delete on public.timesheet
+  for each row execute function private.timesheet_concierge_lock();
+
 -- Штатное расписание (меняют сотрудники со входом)
 create table if not exists public.staff (
   id          uuid primary key default gen_random_uuid(),
@@ -404,28 +429,3 @@ grant select on public.buh_ops to authenticated;
 -- Приём данных: public.onec_load(p_secret, p_data) заменяет содержимое всех таблиц onec_* за один раз. В базе лежит только
 -- SHA-256 ключа (private.onec_key); отключить приём: delete from private.onec_key.
 -- Полный текст — в миграциях проекта: onec_tables, onec_load, onec_employees_salary_type.
-
--- ===== Табель из ИИ-консьержа (28.12.2026) =====
--- Строки timesheet с id «ГГГГ-ММ|c:логин» пишет загрузчик из консьержа (loader/concierge_tabel.py): смены ставят там.
--- Вошедший на сайт сотрудник может поменять в такой строке только аванс; добавить, удалить или поменять дни не может.
--- Загрузчик (service_role) и правки из панели Supabase под запрет не попадают. Сайт и без этого триггера такие строки
--- не редактирует: триггер закрывает то же самое на стороне базы.
-create or replace function private.timesheet_concierge_lock() returns trigger language plpgsql set search_path = '' as $$
-begin
-  if coalesce(auth.jwt() ->> 'role', '') <> 'authenticated' then
-    return case when tg_op = 'DELETE' then old else new end;
-  end if;
-  if tg_op = 'INSERT' then
-    if new.id like '%|c:%' then raise exception 'Строки табеля из ИИ-консьержа добавляет только загрузчик'; end if;
-    return new;
-  end if;
-  if old.id like '%|c:%' and (tg_op = 'DELETE'
-     or (to_jsonb(new) - 'advance' - 'updated_by' - 'updated_at') is distinct from (to_jsonb(old) - 'advance' - 'updated_by' - 'updated_at')) then
-    raise exception 'Смены этого сотрудника ставят в ИИ-консьерже';
-  end if;
-  return case when tg_op = 'DELETE' then old else new end;
-end $$;
-revoke all on function private.timesheet_concierge_lock() from public, anon, authenticated;
-drop trigger if exists timesheet_concierge_lock on public.timesheet;
-create trigger timesheet_concierge_lock before insert or update or delete on public.timesheet
-  for each row execute function private.timesheet_concierge_lock();
