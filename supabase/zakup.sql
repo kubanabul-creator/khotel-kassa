@@ -343,3 +343,12 @@ insert into public.access_roles (key, name, perms, sort) values
   ('buyer', 'Закупщик', array['zakup','zakup_buy'], 10),
   ('zakup_staff', 'Сотрудник: только закуп', array['zakup'], 11)
 on conflict (key) do nothing;
+
+-- ===== Служебные функции =====
+-- В правилах чтения нужна только zk_org. Остальные вызываются изнутри функций zakup_* и снаружи недоступны.
+revoke all on function private.zk_org() from public, anon;
+grant execute on function private.zk_org() to authenticated;
+revoke all on function private.zk_name() from public, anon, authenticated;
+revoke all on function private.zk_email() from public, anon, authenticated;
+revoke all on function private.zk_need(text[]) from public, anon, authenticated;
+revoke all on function private.zk_log(text, text, bigint, bigint, boolean) from public, anon, authenticated;
