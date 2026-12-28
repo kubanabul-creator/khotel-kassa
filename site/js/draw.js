@@ -15,10 +15,10 @@ applyTheme(saved, false);
 document.querySelectorAll('.kx .seg button[data-theme]').forEach((b) => b.addEventListener('click', () => applyTheme(b.dataset.theme, true)));
 
 // Вкладки
-const TABS = ['overview', 'rooms', 'anom', 'income', 'expenses', 'avans', 'buh', 'onec', 'tabel', 'mail', 'week', 'analytics', 'audit', 'access', 'limits'];
+const TABS = ['overview', 'rooms', 'anom', 'income', 'expenses', 'avans', 'buh', 'onec', 'zakup', 'tabel', 'mail', 'week', 'analytics', 'audit', 'access', 'limits'];
 let current = 'overview';
 const PERMS = window.kxPerms || [];
-const ALLOWED = TABS.filter((t) => PERMS.includes(t) || (t === 'tabel' && PERMS.includes('tabel_cal'))
+const ALLOWED = TABS.filter((t) => PERMS.includes(t) || (t === 'tabel' && PERMS.includes('tabel_cal')) || (t === 'zakup' && ['zakup_buy', 'zakup_ctrl'].some((x) => PERMS.includes(x)))
   || (t === 'limits' && ['overview', 'expenses', 'analytics'].some((x) => PERMS.includes(x))));
 if (!ALLOWED.length) ALLOWED.push('overview');
 document.querySelectorAll('.kx .tabs [data-tab]').forEach((b) => { b.hidden = !ALLOWED.includes(b.dataset.tab); });
@@ -51,11 +51,11 @@ const showTab = (id) => {
     });
   }
   document.querySelectorAll('.kx section.tab').forEach((s) => { s.hidden = s.id !== 'tab-' + id; });
-  document.querySelectorAll('.kx .period-only').forEach((e) => { e.hidden = ['week', 'rooms', 'tabel', 'buh', 'onec', 'mail', 'audit', 'access', 'limits'].includes(id); });
+  document.querySelectorAll('.kx .period-only').forEach((e) => { e.hidden = ['week', 'rooms', 'tabel', 'buh', 'onec', 'zakup', 'mail', 'audit', 'access', 'limits'].includes(id); });
   document.querySelectorAll('.kx .week-only').forEach((e) => { e.hidden = id !== 'week'; });
-  document.querySelectorAll('.kx .head .print-btn').forEach((e) => { e.hidden = ['rooms', 'anom', 'tabel', 'buh', 'onec', 'mail', 'audit', 'access', 'limits'].includes(id); });
+  document.querySelectorAll('.kx .head .print-btn').forEach((e) => { e.hidden = ['rooms', 'anom', 'tabel', 'buh', 'onec', 'zakup', 'mail', 'audit', 'access', 'limits'].includes(id); });
   dash.setLink('tab-' + id);
-  const H1 = {overview: 'Обзор', rooms: 'Номера', anom: 'Нестыковки', income: 'Поступления', expenses: 'Расходы', avans: 'Авансы и выдачи', buh: 'Бухгалтерия', onec: '1С', tabel: 'Персонал', mail: 'Почта отеля', week: 'Аналитика', analytics: 'Аналитика', access: 'Доступы', audit: 'Журнал изменений', limits: 'Пороги и лимиты'};
+  const H1 = {overview: 'Обзор', rooms: 'Номера', anom: 'Нестыковки', income: 'Поступления', expenses: 'Расходы', avans: 'Авансы и выдачи', buh: 'Бухгалтерия', onec: '1С', zakup: 'Закуп', tabel: 'Персонал', mail: 'Почта отеля', week: 'Аналитика', analytics: 'Аналитика', access: 'Доступы', audit: 'Журнал изменений', limits: 'Пороги и лимиты'};
   const h1 = document.querySelector('#app .head h1'); if (h1) h1.textContent = H1[id] || 'Движение денег';
   const tb = document.querySelector('.kx .tabs [data-tab="' + menuId + '"]'), mc = document.getElementById('menu-cur');
   if (tb && mc) { const c = tb.cloneNode(true); c.querySelectorAll('.tbadge').forEach((x) => x.remove()); mc.textContent = c.textContent.trim(); }
@@ -63,6 +63,9 @@ const showTab = (id) => {
   if (window.kxRerender) window.kxRerender();
   if (id === 'audit' && window.kxAuditOpen) window.kxAuditOpen();
   if (id === 'access' && window.kxAccessOpen) window.kxAccessOpen();
+  if (id === 'zakup' && window.kxZakupOpen) window.kxZakupOpen();
+  // В «Закупе» справка о кассе и время загрузки таблицы не нужны
+  ['method', 'loaded-at'].forEach((x) => { const e = document.getElementById(x); if (e) e.hidden = id === 'zakup'; });
 };
 window.kxShowTab = showTab;
 // Телефон: разделы в выпадающем меню
@@ -2774,6 +2777,7 @@ live('oc-ref', (el) => ocTable(el, 'ref', (ocData(ocRef) || []).filter((r) => !r
 }; }
 
 const SECTIONS = [['overview', 'Обзор'], ['anom', 'Нестыковки (и сверка смен)'], ['income', 'Поступления'], ['expenses', 'Расходы'], ['avans', 'Авансы и выдачи'], ['buh', 'Бухгалтерия (таблица бухгалтера)'], ['onec', '1С: банк, касса, закупки, зарплата, проводки'],
+  ['zakup', 'Закуп: писать заявки и принимать покупки'], ['zakup_buy', 'Закуп: закупщик (покупать, чеки, подотчёт)'], ['zakup_ctrl', 'Закуп: контроль (все суммы, выдача денег, «можно / не покупать»)'],
   ['week', 'Аналитика: неделя'], ['analytics', 'Аналитика: прогноз и кассиры'], ['rooms', 'Номера'],
   ['tabel', 'Персонал: всё (табель, зарплата, штатное)'], ['tabel_cal', 'Персонал: только календарь смен'],
   ['tabel_past', 'Персонал: менять прошедшие смены (уже заполненные)']];

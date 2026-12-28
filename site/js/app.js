@@ -116,6 +116,20 @@
       return data;
     }
   };
+  // Раздел «Закуп»: чтение таблиц zakup_*, функции zakup_* (права проверяет база) и фото чеков в закрытом хранилище
+  window.kxZk = {
+    me: () => ({email: (window.kxMe || {}).email || '', name: (window.kxMe || {}).note || ''}),
+    all: (table, order) => fetchAll(table, order),
+    recent: (table, n) => one(sb.from(table).select('*').order('id', {ascending: false}).limit(n)),
+    rpc: (fn, args) => one(sb.rpc(fn, args)),
+    upload: async (blob) => {
+      const path = 'khotel/receipts/' + new Date().toISOString().slice(0, 10) + '-' + Math.random().toString(36).slice(2, 10) + '.jpg';
+      const {error} = await sb.storage.from('zakup').upload(path, blob, {contentType: 'image/jpeg', upsert: false});
+      if (error) throw error;
+      return path;
+    },
+    photo: async (path) => { const {data, error} = await sb.storage.from('zakup').createSignedUrl(path, 600); if (error) throw error; return data.signedUrl; }
+  };
   window.kxAudit = {
     page: (before, n) => { let q = sb.from('audit_log').select('*').order('id', {ascending: false}).limit(n || 300); if (before) q = q.lt('id', before); return one(q); },
     people: () => one(sb.from('allowed_emails').select('email,note,role'))
@@ -222,11 +236,13 @@
     current = session.user.id;
     window.kxRole = data[0].role || 'custom';
     window.kxRoleName = data[0].role_name || '';
-    const ALL = ['overview', 'rooms', 'anom', 'income', 'expenses', 'avans', 'buh', 'onec', 'tabel', 'week', 'analytics'];
-    window.kxPerms = window.kxRole === 'owner' ? ALL.concat('tabel_past', 'audit', 'access', 'limits', 'mail') : (data[0].perms || []);
+    const ALL = ['overview', 'rooms', 'anom', 'income', 'expenses', 'avans', 'buh', 'onec', 'zakup', 'tabel', 'week', 'analytics'];
+    window.kxPerms = window.kxRole === 'owner' ? ALL.concat('tabel_past', 'audit', 'access', 'limits', 'mail', 'zakup_buy', 'zakup_ctrl') : (data[0].perms || []);
+    window.kxMe = {email: (data[0].email || session.user.email || '').toLowerCase(), note: data[0].note || ''};
     const P = window.kxPerms, has = (...x) => x.some((k) => P.includes(k));
     window.kxCan = {cash: has('overview', 'income', 'expenses', 'avans', 'week', 'analytics', 'anom'), rooms: has('rooms', 'overview', 'anom'),
-      anom: has('anom'), tabel: has('tabel'), tabelCal: has('tabel', 'tabel_cal'), past: has('tabel_past'), buh: has('buh'), onec: has('onec')};
+      anom: has('anom'), tabel: has('tabel'), tabelCal: has('tabel', 'tabel_cal'), past: has('tabel_past'), buh: has('buh'), onec: has('onec'),
+      zakup: has('zakup', 'zakup_buy', 'zakup_ctrl'), zakupStaff: has('zakup'), zakupBuy: has('zakup_buy'), zakupCtrl: has('zakup_ctrl')};
     $('app').dataset.role = window.kxRole;
     $('app').dataset.tcal = window.kxCan.tabelCal && !window.kxCan.tabel ? '1' : '';
     $('app').dataset.past = window.kxCan.past ? '1' : '';
@@ -239,6 +255,7 @@
       await loadScript('js/calcs.js?v=' + VERSION);
       await loadScript('js/draw.js?v=' + VERSION);
       dash.start();
+      if (window.kxCan.zakup) await loadScript('js/zakup.js?v=' + VERSION);
     }
     await loadData();
   };

@@ -404,3 +404,8 @@ grant select on public.buh_ops to authenticated;
 -- Приём данных: public.onec_load(p_secret, p_data) заменяет содержимое всех таблиц onec_* за один раз. В базе лежит только
 -- SHA-256 ключа (private.onec_key); отключить приём: delete from private.onec_key.
 -- Полный текст — в миграциях проекта: onec_tables, onec_load, onec_employees_salary_type.
+
+-- ===== Закуп (28.12.2026) =====
+-- Таблицы zakup_* (заявки, позиции, обсуждение, чеки, подотчёт, история), функции zakup_*, хранилище фото zakup
+-- и роли «Закупщик» / «Сотрудник: только закуп» — в supabase/zakup.sql; начальный список продуктов — supabase/zakup_seed.sql.
+-- Права: zakup (заявки и приёмка), zakup_buy (закупщик), zakup_ctrl (контроль и деньги).
