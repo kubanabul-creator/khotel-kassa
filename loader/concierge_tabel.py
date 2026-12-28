@@ -11,7 +11,8 @@
 
 Клетки уже в виде «Кассы»: часы, off, отп — отпуск, б/л — больничный, стж — стажировка, н — не вышел.
 Строки пишутся в ту же таблицу `timesheet`, id «ГГГГ-ММ|c:<логин>»: по «|c:» сайт узнаёт их и не даёт менять.
-Строки, которые вели в «Кассе» вручную, загрузчик не трогает.
+Строки, которые вели в «Кассе» вручную, загрузчик не трогает. Аванс (`advance`) в строке консьержа вписывают на сайте:
+загрузчик это поле не присылает и поэтому не затирает.
 """
 import json
 import re
@@ -24,8 +25,11 @@ MARK = "|c:"
 MONTH_RE = re.compile(r"^20\d\d-(0[1-9]|1[0-2])$")
 
 
-def months(today=None):
-    """Прошлый, текущий и следующий месяц: прошлый ещё правят и проверяют, следующий планируют заранее."""
+def months(today=None, since=None):
+    """Прошлый, текущий и следующий месяц: прошлый ещё правят и проверяют, следующий планируют заранее.
+
+    since («ГГГГ-ММ», TABEL_FROM в .env) — с какого месяца табель ведётся в консьерже: более ранние не запрашиваются.
+    """
     t = today or date.today()
     out = []
     for k in (-1, 0, 1):
@@ -35,6 +39,10 @@ def months(today=None):
         elif m > 12:
             y, m = y + 1, 1
         out.append("%04d-%02d" % (y, m))
+    if since:
+        if not MONTH_RE.match(since):
+            raise ValueError("TABEL_FROM должен быть в виде ГГГГ-ММ, а не «%s»" % since)
+        out = [m for m in out if m >= since]
     return out
 
 
@@ -99,7 +107,7 @@ def parse(data):
             "id": month + MARK + login, "month": month, "sheet": SHEET, "row_no": None,
             "name": name or login, "position": re.sub(r"\s+", " ", str(r.get("position") or "")).strip() or None,
             "norm_hours": float(norm) if norm else None, "days": days, "ndays": ndays,
-            "sheet_total": None, "advance": None, "note": note_of(r, data.get("pay")),
+            "note": note_of(r, data.get("pay")),
         })
     return rows
 
@@ -121,12 +129,18 @@ def changed(new, old):
 
 
 def plan(parsed, existing, fetched_months):
-    """Что записать и что убрать. existing — строки консьержа, которые сейчас в базе, за те же месяцы."""
+    """Что записать и что убрать. existing — строки консьержа, которые сейчас в базе, за те же месяцы.
+
+    Убирается строка человека, которого в ответе за месяц больше нет. Если ответ за месяц пустой целиком, а в базе
+    строки есть, ничего не убирается: скорее сбой у консьержа, чем настоящий пустой табель. Такие месяцы — в empty.
+    """
     old = {x["id"]: x for x in existing}
     keep = {x["id"] for x in parsed}
+    full = {x["month"] for x in parsed}
     write = [x for x in parsed if changed(x, old.get(x["id"]))]
-    drop = [i for i, x in old.items() if x.get("month") in fetched_months and i not in keep]
-    return write, drop
+    drop = [i for i, x in old.items() if x.get("month") in fetched_months and x.get("month") in full and i not in keep]
+    empty = sorted({x.get("month") for x in old.values() if x.get("month") in fetched_months and x.get("month") not in full})
+    return write, drop, empty
 
 
 if __name__ == "__main__":

@@ -1529,6 +1529,18 @@ const conMsg = (cell, r) => openPop(cell, r.name + ' — ' + monLabel(r.month), 
   l.textContent = 'Смены этого сотрудника ставят в ИИ-консьерже, раздел «Табель». Здесь они только показаны и обновляются сами раз в час.';
   pp.append(l);
   if (r.note) { const n = document.createElement('div'); n.className = 'pl'; n.textContent = 'За месяц: ' + r.note + '.'; pp.append(n); }
+  // аванс консьерж не ведёт: его вписывают здесь, загрузчик это поле не трогает
+  if (window.kxDb && window.kxCan && window.kxCan.tabel) {
+    const l2 = document.createElement('div'); l2.className = 'pl'; l2.textContent = 'Аванс по табелю, сом'; pp.append(l2);
+    const raw = tabRaw(r.id) || {};
+    const av = popInput(pp, {value: raw.advance == null ? '' : String(raw.advance), placeholder: 'например, 5000', ok: 'Сохранить'}, async () => {
+      const v = av.value.trim().replace(/\s/g, '').replace(',', '.');
+      if (v !== '' && !(+v >= 0)) { alert('Аванс — число, например 5000.'); return; }
+      closePop(); busy(cell, true);
+      try { putRow('tabel', await window.kxDb.update('timesheet', r.id, {advance: v === '' ? null : +v})); } catch (e) { busy(cell, false); fail(e); }
+    });
+    av.inputMode = 'decimal';
+  }
 });
 const hasPastFilled = (r) => !(window.kxCan && window.kxCan.past) && Object.entries(r.days || {}).some(([d, v]) => pastLocked(r.month + '-' + String(d).padStart(2, '0'), v, window.kxToday()));
 const dayMenu = (cell, r, day, raw) => {

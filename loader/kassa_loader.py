@@ -582,7 +582,7 @@ def load_concierge_tabel(db, now, today=None):
     try:
         s = requests.Session()
         got, parsed = [], []
-        for m in ct.months(today):
+        for m in ct.months(today, os.environ.get("TABEL_FROM", "").strip() or None):
             try:
                 parsed += ct.parse(ct.fetch(s, url, key, m))
                 got.append(m)
@@ -593,12 +593,14 @@ def load_concierge_tabel(db, now, today=None):
         r = db.s.get(db.base + "timesheet", params={"select": "id,month," + ",".join(ct.FIELDS), "id": "like.*%s*" % ct.MARK,
                                                     "month": "in.(%s)" % ",".join(got)}, timeout=60)
         db._check(r, "чтение табеля консьержа")
-        write, drop = ct.plan(parsed, r.json(), set(got))
+        write, drop, empty = ct.plan(parsed, r.json(), set(got))
         for x in write:
             x["loaded_at"] = now
         db.upsert("timesheet", write, "id")
         db.delete_in("timesheet", "id", drop)
-        msg = "табель из консьержа: месяцев %d из 3, строк %d, изменено %d, убрано %d" % (len(got), len(parsed), len(write), len(drop))
+        msg = "табель из консьержа: месяцев %d, строк %d, изменено %d, убрано %d" % (len(got), len(parsed), len(write), len(drop))
+        if empty:
+            msg += "; пустой ответ за %s, прежние строки оставлены" % ", ".join(empty)
         print(msg[0].upper() + msg[1:] + ".")
         return msg
     except (Exception, SystemExit) as e:  # noqa: BLE001  Supa при ошибке зовёт sys.exit: касса уже записана, падать незачем
