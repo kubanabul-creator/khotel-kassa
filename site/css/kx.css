@@ -903,3 +903,13 @@ html,body{margin:0;padding:0}
 }
 @media(min-width:641px){.kx .zk-r:hover.tap{background:var(--soft)}.kx .zk-r.on:hover{background:color-mix(in srgb,var(--blue) 10%,transparent)}}
 @media print{.kx .zk-seg,.kx .zk-bar,.kx .zk-mo,.kx .zk-trip .link,.kx .zk-cb,.kx .zk-acts,.kx .zk-back{display:none!important}.kx .zk-card{box-shadow:none;break-inside:auto}.kx .zk-r{min-height:0;padding-top:2px;padding-bottom:2px}}
+
+/* Телефон: портал как приложение — без приближения двойным касанием и при нажатии на поле ввода.
+   touch-action: manipulation отключает приближение двойным касанием (iPhone), прокрутка остаётся.
+   Поля ввода на телефоне не мельче 16 px: иначе iPhone сам приближает экран при нажатии на поле. */
+html,body,.kx,.kx *{touch-action:manipulation}
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+.kx button,.kx a,.kx label,.kx [role=tab],.kx .tap{-webkit-tap-highlight-color:transparent}
+@media(max-width:999px){.kx input:not([type=checkbox]):not([type=radio]):not([type=range]),.kx select,.kx textarea{font-size:16px!important}}
+/* Телефон: шапка не забирает свободную высоту, содержимое начинается сразу под ней (раньше при короткой странице всё уезжало вниз) */
+@media(max-width:999px){.kx{grid-template-rows:auto 1fr;align-content:start}}
