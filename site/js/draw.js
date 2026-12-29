@@ -30,6 +30,17 @@ document.querySelectorAll('.kx .tabs .tabsec').forEach((h) => {
   while (n && !n.classList.contains('tabsec')) { if (n.dataset.tab && !n.hidden) any = true; n = n.nextElementSibling; }
   h.hidden = !any;
 });
+// Виден один раздел (например, только «Закуп»): на телефоне вместо переключателя разделов — кнопка профиля (тема и «Выйти»),
+// под «K Hotel» — имя сотрудника
+if (ALLOWED.length === 1) {
+  const appEl = document.getElementById('app'); if (appEl) appEl.classList.add('one-tab');
+  const sm = document.querySelector('.kx .side .brand small'); if (sm && window.kxMe && window.kxMe.note) sm.textContent = window.kxMe.note;
+  const mb = document.getElementById('menu-btn');
+  if (mb) {
+    mb.setAttribute('aria-label', 'Профиль и выход'); mb.title = 'Профиль и выход';
+    mb.insertAdjacentHTML('afterbegin', '<svg class="i one-ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>');
+  }
+}
 let anLast = 'week';
 try { anLast = localStorage.getItem('kx-an') || 'week'; } catch (e) {}
 if (!window.kxPerms || (!window.kxPerms.length && window.kxRole !== 'owner')) {
