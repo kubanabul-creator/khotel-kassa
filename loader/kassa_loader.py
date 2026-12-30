@@ -41,6 +41,8 @@ LAT = {"A": "А", "B": "В", "a": "а", "e": "е", "o": "о", "c": "с", "p": "�
 # Пометки безнала в примечании к строке
 CASHLESS_RE = re.compile(r"\bqr\b|кюар|кьюар|куар|optima|оптима|карт|card|терминал|mbank|мбанк")
 NOT_COST = ("Размен валюты", "Сдача гостю", "Инкассация")
+# Наличная валюта: код, приставка полей в таблице shifts, колонки листа (приход и остаток, расход)
+FX = (("USD", "usd", 3, 9), ("EUR", "eur", 4, 10), ("RUB", "rub", 5, 11))
 
 
 # ---------- настройки ----------
@@ -235,8 +237,8 @@ def room(v):
     return re.sub(r"\s+", " ", str(v)).strip().replace(".", ", ")
 
 
-def income_type(t):
-    if "размен" in t: return "Размен валюты"
+def income_type(t, foreign=False):
+    if "размен" in t or ("обмен" in t and foreign): return "Размен валюты"
     if "трансфер" in t: return "Трансфер"
     if "поздн" in t: return "Поздний выезд"
     if "штраф" in t: return "Штраф"
@@ -264,7 +266,7 @@ def expense_type(t, fx):
     # Инкассация — наличные сдают владельцу, это не расход отеля
     # пишут и «инкассация», и «инкасация», и «инкасссация»
     if "инкас" in t: return "Инкассация"
-    if "размен" in t: return "Размен валюты"
+    if "размен" in t or ("обмен" in t and fx): return "Размен валюты"
     if "сдача" in t or fx: return "Сдача гостю"
     if "закуп" in t: return "Закуп"
     if "аванс" in t or "эже" in t: return "Авансы и выдачи"
@@ -319,6 +321,28 @@ def closing(cells, stop):
     return row, (head[0] if head and row != stop else 3), row + 1
 
 
+def fx_notes(cur, rec, calc, has_place, took):
+    """Замечания по одной валюте: остаток против расчёта и против того, что приняла следующая смена.
+
+    has_place — на листе есть куда вписать остаток; took — сколько приняла следующая смена (None — её ещё нет).
+    """
+    same = lambda a, b: abs(a - b) <= 0.5
+    out = []
+    if rec is None and calc < 0:
+        return ["Остаток %s в минусе: по расчёту %s, выдали больше, чем было в кассе" % (cur, fmt(calc))]
+    if rec is None:
+        if calc and has_place:
+            out.append("Остаток %s не записан (по расчёту %s)" % (cur, fmt(calc)))
+        rec = calc
+    elif not same(rec, calc):
+        out.append("Остаток %s %s, по расчёту %s" % (cur, fmt(rec), fmt(calc)))
+        if took is not None and same(took, calc):
+            return out  # приняли ровно по расчёту: ошибка только в записи остатка, при передаче ничего не пропало
+    if took is not None and not same(took, rec):
+        out.append("Следующая смена приняла %s %s вместо %s" % (fmt(took), cur, fmt(rec)))
+    return out
+
+
 def parse(api):
     sheets = []
     for sh in api.get("sheets", []):
@@ -336,13 +360,15 @@ def parse(api):
         g = lambda r, c, cells=s["cells"]: cells.get((r, c))
         usd_rate = num(g(3, 2)) or 87.5
         eur_rate = num(g(3, 4))
+        # Рубль 1:1: так стоит в таблице, а в апреле 2026 в клетку курса рубля вписан курс доллара
+        rates = {"USD": usd_rate, "EUR": eur_rate, "RUB": 1}
         stop = end_row(s["cells"])
         mine, row_notes = [], []
         for r in range(7, stop):
             item = room(g(r, 1))
             note = text(g(r, 12)).strip()
             t = (item + " " + note).lower()
-            kgs, usd, eur, rub, card, ret, exp, exp_usd = [num(g(r, c)) for c in range(2, 10)]
+            kgs, usd, eur, rub, card, ret, exp = [num(g(r, c)) for c in range(2, 9)]
 
             def add(part, **o):
                 mine.append(dict(id="%s|%d|%s" % (s["title"], r, part), sheet=s["title"], row_no=r, part=part,
@@ -361,9 +387,11 @@ def parse(api):
                                  % (label.capitalize(), fmt(kgs), note))
             if kgs:
                 add("kgs", currency="KGS", amount=kgs, amount_kgs=kgs, **cash_in)
-            for part, cur, v, k in (("usd", "USD", usd, usd_rate), ("eur", "EUR", eur, eur_rate), ("rub", "RUB", rub, 1)):
+            for cur, part, col, _ in FX:
+                v = num(g(r, col))
                 if v:
-                    add(part, currency=cur, amount=v, amount_kgs=r2(v * k), **cash_in)
+                    add(part, currency=cur, amount=v, amount_kgs=r2(v * rates[cur]),
+                        **dict(cash_in, category=income_type(t, True)))
             if card:
                 add("card", kind="Приход", method="Карта/QR", channel=channel(t), pay=pay_of(t),
                     category=income_type(t), currency="KGS", amount=card, amount_kgs=card)
@@ -372,9 +400,11 @@ def parse(api):
             if exp:
                 add("exp", category=expense_type(t, usd > 0 or eur > 0 or rub > 0), currency="KGS",
                     amount=exp, amount_kgs=exp, **cash_out)
-            if exp_usd:
-                add("expusd", category=expense_type(t, False), currency="USD", amount=exp_usd,
-                    amount_kgs=r2(exp_usd * usd_rate), **cash_out)
+            for cur, part, _, col in FX:
+                v = num(g(r, col))
+                if v:
+                    add("exp" + part, category=expense_type(t, False), currency=cur, amount=v,
+                        amount_kgs=r2(v * rates[cur]), **cash_out)
         ops.extend(mine)
 
         def ssum(pred):
@@ -386,18 +416,27 @@ def parse(api):
             v = g(rec_row, c)
             return None if v is None or v == "" else num(v)
 
-        start_kgs, start_usd = num(g(6, 2)), num(g(6, 3))
+        # Валюта по каждой смене: приняли, пришло, выдали, по расчёту, записано
+        money = {}
+        for cur, pre, col, _ in FX:
+            # До 18.12.2026 места для остатка в евро и рублях на листе не было
+            rec_col = usd_col if cur == "USD" else col if rec_row == stop else None
+            begin = num(g(6, col))
+            got = ssum(lambda x: x["kind"] == "Приход" and x["currency"] == cur)
+            gone = ssum(lambda x: x["kind"] == "Расход" and x["currency"] == cur)
+            money.update({"start_" + pre: begin, pre + "_in": got, pre + "_out": gone, "calc_" + pre: begin + got - gone,
+                          "rec_" + pre: rec(rec_col) if rec_col else None})
+
+        start_kgs = num(g(6, 2))
         cash_in_v = ssum(lambda x: x["kind"] == "Приход" and x["method"] == "Наличные" and x["currency"] == "KGS")
         cash_out_v = ssum(lambda x: x["kind"] == "Расход" and x["currency"] == "KGS")
-        usd_in = ssum(lambda x: x["kind"] == "Приход" and x["currency"] == "USD")
-        usd_out = ssum(lambda x: x["kind"] == "Расход" and x["currency"] == "USD")
         shifts.append(dict(
             sheet=s["title"], key=s["day"] + " " + s["shift"], date=s["date"], day=s["day"], shift=s["shift"],
             usd_rate=usd_rate, eur_rate=eur_rate,
             start_kgs=start_kgs, cash_in=cash_in_v, cash_out=cash_out_v, calc_kgs=start_kgs + cash_in_v - cash_out_v,
             rec_kgs=rec(2), card=ssum(lambda x: x["method"] == "Карта/QR"), rec_card=rec(6),
-            start_usd=start_usd, usd_in=usd_in, usd_out=usd_out, calc_usd=start_usd + usd_in - usd_out, rec_usd=rec(usd_col),
-            handed_by=person(g(handed_row, 2)), taken_by=person(g(handed_row + 1, 2)), row_notes=row_notes))
+            handed_by=person(g(handed_row, 2)), taken_by=person(g(handed_row + 1, 2)), row_notes=row_notes,
+            fx_place=rec_row == stop, **money))
 
     for i, s in enumerate(shifts):
         notes = []
@@ -405,10 +444,10 @@ def parse(api):
             notes.append("Остаток KGS не записан (по расчёту %s)" % fmt(s["calc_kgs"]))
         elif abs(s["rec_kgs"] - s["calc_kgs"]) > 0.5:
             notes.append("Остаток KGS %s, по расчёту %s" % (fmt(s["rec_kgs"]), fmt(s["calc_kgs"])))
-        if s["rec_usd"] is None and s["calc_usd"]:
-            notes.append("Остаток USD не записан (по расчёту %s)" % fmt(s["calc_usd"]))
-        elif s["rec_usd"] is not None and abs(s["rec_usd"] - s["calc_usd"]) > 0.5:
-            notes.append("Остаток USD %s, по расчёту %s" % (fmt(s["rec_usd"]), fmt(s["calc_usd"])))
+        fx_place = s.pop("fx_place")
+        for cur, pre, _, _ in FX:
+            notes.extend(fx_notes(cur, s["rec_" + pre], s["calc_" + pre], cur == "USD" or fx_place,
+                                  shifts[i + 1]["start_" + pre] if i + 1 < len(shifts) else None))
         if s["rec_card"] is not None and abs(s["rec_card"] - s["card"]) > 0.5:
             notes.append("Итог карт %s, по строкам %s" % (fmt(s["rec_card"]), fmt(s["card"])))
         if i + 1 < len(shifts):

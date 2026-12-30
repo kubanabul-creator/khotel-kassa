@@ -163,6 +163,9 @@ const f0 = loc.format(',.0f');
 const f1 = loc.format(',.1f');
 const fmt = (v) => f0(Math.round(+v));
 const pct = (v) => Math.round(v * 100) + '%';
+// «85 $, 50 €, 6 000 ₽»: только та валюта, которая есть. suf — хвост имени поля (_close, _in)
+const fxList = (r, suf, skip) => Object.values(window.KX_FX).filter((f) => f[0] !== skip && Math.abs(+r[f[0] + (suf || '')] || 0) >= 0.5)
+  .map((f) => fmt(r[f[0] + (suf || '')]) + '\u00a0' + f[2]);
 const short = (v) => v >= 1e6 ? f1(v / 1e6) + ' млн' : v >= 1000 ? f0(v / 1000) + ' тыс' : fmt(v);
 const col = (i) => 'var(--kx-c' + i + ', ' + dash.colors[i] + ')';
 const MONTHS = ['Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь', 'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь'];
@@ -293,9 +296,17 @@ dash.draw('period', (el) => {
   el.textContent = r ? r.period : '—';
 });
 [['lede-income', 'income'], ['lede-cash', 'cash'], ['lede-card', 'card'], ['lede-exp', 'expense'], ['lede-close', 'close'],
- ['k-income', 'income'], ['k-cash', 'cash'], ['k-card', 'card'], ['k-exp', 'expense'], ['k-close', 'close'], ['dirqr', 'dirqr'], ['usd-in', 'usd_in']]
+ ['k-income', 'income'], ['k-cash', 'cash'], ['k-card', 'card'], ['k-exp', 'expense'], ['k-close', 'close'], ['dirqr', 'dirqr']]
   .forEach(([n, f]) => dash.draw(n, (el) => setNum(el, 'kpi', f, fmt)));
 dash.draw('k-usd', (el) => setNum(el, 'kpi', 'usd_close', fmt));
+dash.draw('k-fx', (el) => {
+  const d = dash.data('kpi'), l = d.status === 'ok' && d.data[0] ? fxList(d.data[0], '_close', 'usd') : [];
+  el.hidden = !l.length; el.textContent = l.length ? 'Ещё ' + l.join(' и ') : '';
+});
+dash.draw('fx-in', (el) => {
+  const d = dash.data('kpi'), l = d.status === 'ok' && d.data[0] ? fxList(d.data[0], '_in') : [];
+  el.textContent = l.length ? l.join(', ') : 'ничего';
+});
 dash.draw('dirqr-share', (el) => setNum(el, 'kpi', 'dirqr_share', pct));
 dash.draw('k-income-d', (el) => delta(el, 'income', 'prev_income', true, true));
 dash.draw('k-cash-d', (el) => delta(el, 'cash', 'prev_cash', true, true));
@@ -450,9 +461,8 @@ dash.draw('side-now', (el) => {
   v.dataset.source = 'daily'; v.dataset.field = 'close'; v.dataset.row = String(i);
   pv.append(v, document.createTextNode(' сом'));
   const ps = document.createElement('div'); ps.className = 'ps';
-  const u = document.createElement('span'); u.textContent = fmt(r.usd_close);
-  u.dataset.source = 'daily'; u.dataset.field = 'usd_close'; u.dataset.row = String(i);
-  ps.append(document.createTextNode('и '), u, document.createTextNode(' USD, на конец ' + r.day));
+  const l = fxList(r, '_close');
+  ps.textContent = (l.length ? 'и ' + l.join(', ') + ', ' : '') + 'на конец ' + r.day;
   el.append(pv, ps);
 });
 
@@ -573,7 +583,8 @@ dash.draw('incdaily-rows', (tb) => {
     const tr = document.createElement('tr'); tr.dataset.key = r.day;
     if (r.day === 'Итого') tr.className = 'total';
     td(tr, r.day === 'Итого' ? 'Итого' : r.day + ', ' + r.wd, 'lbl');
-    ['cash', 'optima', 'kicb', 'kkb', 'dingo', 'dirqr', 'unknown', 'total', 'usd'].forEach((k) => td(tr, r[k], 'num'));
+    ['cash', 'optima', 'kicb', 'kkb', 'dingo', 'dirqr', 'unknown', 'total'].forEach((k) => td(tr, r[k], 'num'));
+    td(tr, fxList(r).join(', ') || '—', 'txtnum').classList.toggle('zero', !fxList(r).length);
     tb.append(tr);
   });
 });
@@ -952,7 +963,7 @@ const xCtx = (sheet) => {
   return {s: all[i], prev: all[i - 1] || null, next: all[i + 1] || null, ops};
 };
 const xRoom = (o) => { const m = String(o.item || '').match(/^\d{3}/); return m ? m[0] : ''; };
-const xCur = (o) => (o.currency === 'KGS' ? '' : ' ' + (o.currency === 'USD' ? '$' : o.currency));
+const xCur = (o) => (o.currency === 'KGS' ? '' : ' ' + (window.KX_FX[o.currency] ? window.KX_FX[o.currency][2] : o.currency));
 const xOp = (o) => 'строка ' + o.row_no + ': ' + String(o.category || o.kind).toLowerCase() + (xRoom(o) ? ', номер ' + xRoom(o) : '') + ', ' + fmt(o.amount) + xCur(o);
 const xName = (w) => { const n = String(w || '').trim().split(/\s+/)[0]; if (!n) return 'Коллеги'; return n === n.toUpperCase() ? n[0] + n.slice(1).toLowerCase() : n; };
 const xRows = (text) => { const m = String(text || '').match(/Строк[аи] ([\d, ]+)/); return m ? m[1].split(/[, ]+/).filter(Boolean).map(Number) : []; };
@@ -1037,12 +1048,21 @@ const explainAnom = (x) => {
     cards.filter((o) => Math.abs(+o.amount - a) < 1).forEach((o) => r.hints.push('Разница равна строке (' + xOp(o) + '): возможно, она не вошла в итог или записана лишняя.'));
     r.ask = 'Какая сумма правильная? Сверьте, пожалуйста, с чеком терминала и исправьте итог или строки.';
     r.head = 'итог карт не сходится на ' + fmt(a) + ' сом';
-  } else if (x.type === 'Доллары не сходятся') {
-    r.rows = c.ops.filter((o) => o.currency === 'USD');
-    r.chain = [['Приняли долларов на начало', +s.start_usd], ['Приход долларов', +s.usd_in, 'plus'], ['Расход долларов', -s.usd_out, 'minus'],
-      ['По расчёту должно быть', +s.calc_usd, 'total'], ['Записано', s.rec_usd == null ? null : +s.rec_usd, 'rec']];
-    r.unit = '$';
-    r.ask = 'Сколько долларов было в кассе на конец смены? Если был обмен или сдача гостю, напишите, пожалуйста.';
+  } else if (x.type === 'Передача валюты' && nx) {
+    const [p, , unit, many] = window.KX_FX[x.cur], close = +(s['rec_' + p] == null ? s['calc_' + p] : s['rec_' + p]), took = +nx['start_' + p], d = took - close;
+    r.unit = unit;
+    r.chain = [['Сдали в конце смены ' + s.key + (s['rec_' + p] == null ? ' (по расчёту)' : ''), close, 'total'], ['Приняли на начало смены ' + nx.key, took, 'rec']];
+    r.why = 'В конце смены ' + s.key + ' было ' + fmt(close) + ' ' + unit + ', а смена ' + nx.key + ' начала с ' + fmt(took) + ' ' + unit + '. Разница ' + fmt(Math.abs(d)) + ' ' + unit + '.';
+    r.hints.push(d < 0 ? 'Возможно, валюту сдали или разменяли и не записали, или следующая смена забыла вписать её на начало.' : 'Возможно, приход ' + many + ' не записан в прошлой смене.');
+    r.ask = 'Сколько ' + many + ' было в кассе при передаче смены? Пересчитайте, пожалуйста, и напишите.';
+    r.head = 'при передаче смены разница ' + fmt(Math.abs(d)) + ' ' + unit;
+  } else if (x.cur) {
+    const [p, , unit, many] = window.KX_FX[x.cur];
+    r.rows = c.ops.filter((o) => o.currency === x.cur);
+    r.chain = [['Приняли ' + many + ' на начало', +s['start_' + p]], ['Приход ' + many, +s[p + '_in'], 'plus'], ['Расход ' + many, -s[p + '_out'], 'minus'],
+      ['По расчёту должно быть', +s['calc_' + p], 'total'], ['Записано', s['rec_' + p] == null ? null : +s['rec_' + p], 'rec']];
+    r.unit = unit;
+    r.ask = 'Сколько ' + many + ' было в кассе на конец смены? Если был обмен или сдача гостю, напишите, пожалуйста.';
   } else {
     const nums = x.rows && x.rows.length ? x.rows : xRows(x.text);
     r.rows = c.ops.filter((o) => nums.includes(o.row_no));
@@ -3061,6 +3081,10 @@ dash.draw('avlist-rows', (tb) => {
 
 dash.draw('inc-total', (el) => setNum(el, 'incsum', 'total', fmt));
 dash.draw('inc-count', (el) => setNum(el, 'incsum', 'count', fmt));
+dash.draw('inc-fx', (el) => {
+  const d = dash.data('incsum'), r = d.status === 'ok' ? d.data[0] : null, l = r ? fxList(r) : [];
+  el.textContent = l.length ? 'сом, из них валютой ' + l.join(', ') : 'сом';
+});
 dash.draw('inc-avg', (el) => setNum(el, 'incsum', 'avg', fmt));
 dash.draw('inc-last', (el) => {
   const d = dash.data('incsum');
@@ -3162,7 +3186,7 @@ const weekRows = (tb, id, key, totalName, asideNames) => {
     tb.append(tr);
   });
 };
-dash.draw('weekin-rows', (tb) => weekRows(tb, 'weekin', 'source', 'Итого поступлений', ['Доллары, USD (не в итоге)']));
+dash.draw('weekin-rows', (tb) => weekRows(tb, 'weekin', 'source', 'Итого поступлений', Object.keys(window.KX_FX).map((c) => window.KX_FX[c][1] + ', ' + c + ' (не в итоге)')));
 dash.draw('weekout-rows', (tb) => weekRows(tb, 'weekout', 'category', 'Итого расходов', ['Размен, сдача, инкассация (не в итоге)', 'Наличные в кассе на конец дня']));
 // Неделя против прошлой
 dash.draw('wk-cmp', (el) => {

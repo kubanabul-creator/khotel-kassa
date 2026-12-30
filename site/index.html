@@ -94,7 +94,7 @@
 <div class="card kpi" id="kpi-card"><span class="ic violet"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2.5"/><path d="M2 10h20M6 15h4"/></svg></span><div><div class="l">Картой и QR, сом</div><div class="v dash-skeleton" data-draw="k-card" data-source="kpi" data-field="card" data-row="0">—</div><div class="s" data-draw="k-card-d"></div></div></div>
 <div class="card kpi" id="kpi-exp"><span class="ic orange"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7l6 6 4-4 8 8"/><path d="M14 17h7v-7"/></svg></span><div><div class="l">Расходы из кассы, сом</div><div class="v dash-skeleton" data-draw="k-exp" data-source="kpi" data-field="expense" data-row="0">—</div><div class="s" data-draw="k-exp-d"></div></div></div>
 <div class="card kpi" id="kpi-close"><span class="ic sky"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="15" rx="2.5"/><circle cx="12" cy="11.5" r="3"/><path d="M12 8.5v-1M7 19v2M17 19v2"/></svg></span><div><div class="l">Наличные в кассе, сом</div><div class="v dash-skeleton" data-draw="k-close" data-source="kpi" data-field="close" data-row="0">—</div><div class="s" data-draw="k-close-d"></div></div></div>
-<div class="card kpi" id="kpi-usd"><span class="ic amber"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v20"/><path d="M17 6.5C16.2 5 14.4 4 12 4 9.2 4 7.5 5.4 7.5 7.5c0 4.5 9.5 2.5 9.5 7.5 0 2.1-2 3.5-5 3.5-2.6 0-4.5-1-5.5-2.8"/></svg></span><div><div class="l">Доллары в кассе, USD</div><div class="v dash-skeleton" data-draw="k-usd" data-source="kpi" data-field="usd_close" data-row="0">—</div><div class="s" data-draw="k-usd-d"></div></div></div>
+<div class="card kpi" id="kpi-usd"><span class="ic amber"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v20"/><path d="M17 6.5C16.2 5 14.4 4 12 4 9.2 4 7.5 5.4 7.5 7.5c0 4.5 9.5 2.5 9.5 7.5 0 2.1-2 3.5-5 3.5-2.6 0-4.5-1-5.5-2.8"/></svg></span><div><div class="l">Доллары в кассе, USD</div><div class="v dash-skeleton" data-draw="k-usd" data-source="kpi" data-field="usd_close" data-row="0">—</div><div class="s" data-draw="k-usd-d"></div><div class="s fx" data-draw="k-fx" data-source="kpi" hidden></div></div></div>
 </div>
 
 <div class="card" id="rooms-today">
@@ -224,7 +224,7 @@
 <tbody data-draw="src-rows"></tbody>
 </table>
 </div>
-<p class="note">Доллары в итог не входят: за период поступило <b data-draw="usd-in" data-source="kpi" data-field="usd_in" data-row="0">—</b> USD.</p>
+<p class="note">Наличная валюта в итог не входит. За период поступило: <b data-draw="fx-in" data-source="kpi">—</b>.</p>
 </div>
 <div class="card" id="channels-2">
 <div class="card-h"><h2>Доли источников</h2></div>
@@ -236,7 +236,7 @@
 <div class="card-h"><div><h2>Поступления по дням</h2><p class="sub">Каждый день периода: сколько пришло наличными и на какой банк, в сомах.</p></div></div>
 <div class="scroll">
 <table data-source="incdaily" data-row-key="day">
-<thead><tr><th data-field="day">День</th><th class="num" data-field="cash">Наличные</th><th class="num" data-field="optima">Оптима</th><th class="num" data-field="kicb">KICB</th><th class="num" data-field="kkb">ККБ</th><th class="num" data-field="dingo">Dingo</th><th class="num" data-field="dirqr">Директор QR</th><th class="num" data-field="unknown">Банк не указан</th><th class="num" data-field="total">Итого, сом</th><th class="num" data-field="usd">USD</th></tr></thead>
+<thead><tr><th data-field="day">День</th><th class="num" data-field="cash">Наличные</th><th class="num" data-field="optima">Оптима</th><th class="num" data-field="kicb">KICB</th><th class="num" data-field="kkb">ККБ</th><th class="num" data-field="dingo">Dingo</th><th class="num" data-field="dirqr">Директор QR</th><th class="num" data-field="unknown">Банк не указан</th><th class="num" data-field="total">Итого, сом</th><th class="num" data-field="usd">Валюта</th></tr></thead>
 <tbody data-draw="incdaily-rows"></tbody>
 </table>
 </div>
@@ -330,7 +330,7 @@
 <div class="card" id="incasso-card">
 <div class="card-h"><div><h2>Инкассация кассы</h2><p class="sub">Наличные, которые кассир сдал из кассы владельцу или бухгалтеру. Это не расход отеля: деньги просто ушли из кассы.</p></div></div>
 <div class="stats">
-<div class="stat"><div class="l">Сдано за период</div><div class="v dash-skeleton" data-draw="inc-total" data-source="incsum" data-field="total" data-row="0">—</div><div class="s">сом</div></div>
+<div class="stat"><div class="l">Сдано за период</div><div class="v dash-skeleton" data-draw="inc-total" data-source="incsum" data-field="total" data-row="0">—</div><div class="s" data-draw="inc-fx" data-source="incsum">сом</div></div>
 <div class="stat"><div class="l">Сколько раз</div><div class="v dash-skeleton" data-draw="inc-count" data-source="incsum" data-field="count" data-row="0">—</div><div class="s" data-draw="inc-last" data-source="incsum"></div></div>
 <div class="stat"><div class="l">В среднем за раз</div><div class="v dash-skeleton" data-draw="inc-avg" data-source="incsum" data-field="avg" data-row="0">—</div><div class="s">сом</div></div>
 </div>
@@ -746,7 +746,7 @@
 <details class="card" id="method">
 <summary>Как считаются цифры</summary>
 <p>Данные берутся из Google-таблицы «Касса декабрь», из всех листов смен вида «ДД.ММ.ГГГГ А» и «ДД.ММ.ГГГГ В». Скрипт загрузки переносит их в базу раз в час, время последней загрузки показано под заголовком.</p>
-<p>Поступления: наличные в сомах и оплаты картой и QR. Доллары считаются отдельно, размен валюты в поступления не входит. Расходы: всё, что выдано из кассы в сомах, кроме размена валюты, сдачи гостю и инкассации (наличные, сданные владельцу). Остаток наличных: записанный кассиром на конец последней смены; если не записан, берётся расчётный.</p>
+<p>Поступления: наличные в сомах и оплаты картой и QR. Доллары, евро и рубли считаются отдельно, размен валюты в поступления не входит. Расходы: всё, что выдано из кассы в сомах, кроме размена валюты, сдачи гостю и инкассации (наличные, сданные владельцу). Остаток наличных: записанный кассиром на конец последней смены; если не записан, берётся расчётный.</p>
 <p>Банк по безналу определяется по примечанию (KICB, Оптима, ККБ, Dingo, «директор кюар»), иначе платёж попадает в «Банк не указан». Способ оплаты: «QR», если в примечании есть QR или «кюар»; «Карта», если есть card или «карта».</p>
 <p>Сравнение на карточках: для дня — с предыдущим днём, для месяца — с теми же числами прошлого месяца. На «Неделе» — с теми же днями неделей раньше.</p>
 <p>Прогноз на месяц: средние поступления и расходы за день с данными, умноженные на оставшиеся дни месяца. «По дням недели» считается по всем данным, а не по выбранному периоду.</p>

@@ -1,6 +1,8 @@
 {
 const NOT_REVENUE = ['Размен валюты'];
 const NOT_COST = ['Размен валюты', 'Сдача гостю', 'Инкассация'];
+// Наличная валюта: код → приставка полей смены, название, знак
+window.KX_FX = {USD: ['usd', 'Доллары', '$', 'долларов', 'долларах'], EUR: ['eur', 'Евро', '€', 'евро', 'евро'], RUB: ['rub', 'Рубли', '₽', 'рублей', 'рублях']};
 window.kxPick = (dates, p) => {
   if (p === 'all') return dates.slice();
   if (/^\d{4}-\d{2}$/.test(p)) return dates.filter((d) => d.slice(0, 7) === p);
@@ -28,12 +30,13 @@ dash.calc('daily', {
       const card = sum((r) => r.kind === 'Приход' && r.method === 'Карта/QR');
       const expense = sum((r) => r.kind === 'Расход' && r.currency === 'KGS' && !NOT_COST.includes(r.category));
       const dirqr = sum((r) => r.channel === 'Директор QR');
-      const usd_in = o.filter((r) => r.kind === 'Приход' && r.currency === 'USD' && !NOT_REVENUE.includes(r.category)).reduce((a, r) => a + (+r.amount), 0);
+      const fxIn = (cur) => o.filter((r) => r.kind === 'Приход' && r.currency === cur && !NOT_REVENUE.includes(r.category)).reduce((a, r) => a + (+r.amount), 0);
       const sh = shifts.filter((s) => s.date === date);
       const last = sh[sh.length - 1];
       const close = last.rec_kgs == null ? +last.calc_kgs : +last.rec_kgs;
-      const usd_close = last.rec_usd == null ? +last.calc_usd : +last.rec_usd;
-      return {date, day: last.day, month: date.slice(0, 7), cash, card, income: cash + card, expense, dirqr, usd_in, close, usd_close};
+      const fxClose = (p) => +(last['rec_' + p] == null ? last['calc_' + p] : last['rec_' + p]) || 0;
+      return {date, day: last.day, month: date.slice(0, 7), cash, card, income: cash + card, expense, dirqr, close,
+        usd_in: fxIn('USD'), eur_in: fxIn('EUR'), rub_in: fxIn('RUB'), usd_close: fxClose('usd'), eur_close: fxClose('eur'), rub_close: fxClose('rub')};
     });
   }
 });
@@ -75,7 +78,8 @@ dash.calc('kpi', {
     return [{
       period, days: rows.length,
       income: tot('income'), cash: tot('cash'), card, expense: tot('expense'),
-      close: lastRow.close, usd_close: lastRow.usd_close, usd_in: tot('usd_in'),
+      close: lastRow.close, usd_close: lastRow.usd_close, eur_close: lastRow.eur_close, rub_close: lastRow.rub_close,
+      usd_in: tot('usd_in'), eur_in: tot('eur_in'), rub_in: tot('rub_in'),
       dirqr: tot('dirqr'), dirqr_share: card ? tot('dirqr') / card : 0,
       prev_day: prevLabel,
       prev_income: ptot('income'), prev_cash: ptot('cash'), prev_card: ptot('card'),
@@ -149,12 +153,13 @@ dash.calc('incdaily', {
     const sel = window.kxPick(daily.map((d) => d.date), dash.params().day || 'last');
     const KEY = {'Наличные': 'cash', 'Оптима': 'optima', 'KICB': 'kicb', 'ККБ': 'kkb', 'Dingo': 'dingo', 'Директор QR': 'dirqr', 'Не указан': 'unknown'};
     const WD = ['вс', 'пн', 'вт', 'ср', 'чт', 'пт', 'сб'];
-    const blank = () => ({cash: 0, optima: 0, kicb: 0, kkb: 0, dingo: 0, dirqr: 0, unknown: 0, total: 0, usd: 0});
+    const blank = () => ({cash: 0, optima: 0, kicb: 0, kkb: 0, dingo: 0, dirqr: 0, unknown: 0, total: 0, usd: 0, eur: 0, rub: 0});
     const rows = daily.filter((d) => sel.includes(d.date)).map((d) => ({day: d.day, date: d.date, wd: WD[new Date(d.date + 'T00:00:00Z').getUTCDay()], ...blank()}));
     const tot = {day: 'Итого', date: '', wd: '', ...blank()};
     ops.filter((r) => sel.includes(r.date) && r.kind === 'Приход' && !NOT_REVENUE.includes(r.category)).forEach((r) => {
       const row = rows.find((x) => x.date === r.date);
-      if (r.currency === 'USD') { row.usd += +r.amount; tot.usd += +r.amount; return; }
+      const fx = window.KX_FX[r.currency];
+      if (fx) { row[fx[0]] += +r.amount; tot[fx[0]] += +r.amount; return; }
       if (r.currency !== 'KGS') return;
       const k = KEY[r.method === 'Наличные' ? 'Наличные' : r.channel];
       row[k] += +r.amount_kgs; row.total += +r.amount_kgs; tot[k] += +r.amount_kgs; tot.total += +r.amount_kgs;
@@ -223,17 +228,19 @@ dash.calc('weekin', {
     const days = window.kxWeek(daily.map((d) => d.date), dash.params().week);
     const ORDER = ['Наличные', 'Оптима', 'KICB', 'ККБ', 'Dingo', 'Директор QR', 'Не указан'];
     const blank = (source) => ({source, d0: 0, d1: 0, d2: 0, d3: 0, d4: 0, d5: 0, d6: 0, total: 0});
-    const rows = ORDER.map(blank), tot = blank('Итого поступлений'), usd = blank('Доллары, USD (не в итоге)');
+    const rows = ORDER.map(blank), tot = blank('Итого поступлений');
+    const fxRows = Object.keys(window.KX_FX).map((cur) => [cur, blank(window.KX_FX[cur][1] + ', ' + cur + ' (не в итоге)')]);
     ops.filter((r) => days.includes(r.date) && r.kind === 'Приход' && !NOT_REVENUE.includes(r.category)).forEach((r) => {
       const k = 'd' + days.indexOf(r.date);
-      if (r.currency === 'USD') { usd[k] += +r.amount; usd.total += +r.amount; return; }
+      const fx = fxRows.find((x) => x[0] === r.currency);
+      if (fx) { fx[1][k] += +r.amount; fx[1].total += +r.amount; return; }
       if (r.currency !== 'KGS') return;
       const row = rows[ORDER.indexOf(r.method === 'Наличные' ? 'Наличные' : r.channel)];
       row[k] += +r.amount_kgs; row.total += +r.amount_kgs; tot[k] += +r.amount_kgs; tot.total += +r.amount_kgs;
     });
     const out = rows.filter((r) => r.total);
     out.push(tot);
-    if (usd.total) out.push(usd);
+    fxRows.forEach(([, row]) => { if (row.total) out.push(row); });
     return out;
   }
 });
@@ -393,14 +400,17 @@ dash.calc('avans', {
 
 dash.calc('incsum', {
   title: 'Инкассация за период',
-  description: 'Сколько наличных сдано из кассы владельцу или бухгалтеру за выбранный период: сумма, сколько раз и в среднем за раз.',
+  description: 'Сколько наличных сдано из кассы владельцу или бухгалтеру за выбранный период: сумма (валюта по курсу из листа смены), сколько раз и в среднем за раз.',
   inputs: ['ops'],
   fn: (ops) => {
     const sel = window.kxPick([...new Set(ops.map((r) => r.date))].sort(), dash.params().day || 'last');
     const list = ops.filter((r) => sel.includes(r.date) && r.kind === 'Расход' && r.category === 'Инкассация');
     const total = list.reduce((a, r) => a + (+r.amount_kgs), 0);
     const last = list.length ? list[list.length - 1] : null;
-    return [{total, count: list.length, avg: list.length ? total / list.length : 0, last: last ? last.day : null}];
+    const by = (cur) => list.filter((r) => r.currency === cur).reduce((a, r) => a + (+r.amount), 0);
+    // Одна сдача кассы в нескольких валютах — это одна строка листа, считаем её за один раз
+    const count = new Set(list.map((r) => r.sheet + '|' + r.row_no)).size;
+    return [{total, count, avg: count ? total / count : 0, last: last ? last.day : null, kgs: by('KGS'), usd: by('USD'), eur: by('EUR'), rub: by('RUB')}];
   }
 });
 
@@ -488,7 +498,12 @@ dash.calc('anom', {
         else if (/^Остаток KGS/.test(n)) {
           const d = +s.diff_kgs;
           add(Object.assign({}, base, {group: 'Касса', type: d < 0 ? 'Недостача' : 'Излишек', level: d < 0 ? 'error' : 'check', amount: Math.abs(d), text: n}));
-        } else if (/^Остаток USD/.test(n)) add(Object.assign({}, base, {group: 'Касса', type: 'Доллары не сходятся', text: n}));
+        } else if (/^Остаток (USD|EUR|RUB) /.test(n)) {
+          const cur = n.slice(8, 11), fx = window.KX_FX[cur], calc = +s['calc_' + fx[0]], rec = s['rec_' + fx[0]];
+          const typo = rec != null && nx && Math.abs(+nx['start_' + fx[0]] - calc) < 1;
+          add(Object.assign({}, base, {group: 'Касса', type: fx[1] + ' не сходятся', cur,
+            text: n + (typo ? '. Следующая смена приняла ' + f0(calc) + ' ' + fx[2] + ', ровно по расчёту: похоже, остаток просто не обновили.' : open && rec == null ? '. Смена ещё не закрыта.' : '')}));
+        } else if (/^Следующая смена.*(USD|EUR|RUB)/.test(n)) add(Object.assign({}, base, {group: 'Касса', type: 'Передача валюты', cur: n.match(/USD|EUR|RUB/)[0], text: n}));
         else if (/^Итог карт/.test(n)) add(Object.assign({}, base, {group: 'Поступления', type: 'Итог карт не сходится', amount: Math.abs((+s.rec_card || 0) - (+s.card || 0)), text: n}));
         else if (/^Следующая смена/.test(n) && unfilled && handedOk) return;
         else if (/^Следующая смена/.test(n)) add(Object.assign({}, base, {group: 'Касса', type: 'Передача смены', text: n}));
@@ -789,7 +804,7 @@ dash.calc('buhanom', {
     }
     // 3. Расход «из кассы» есть у бухгалтера, но не найден в кассе ресепшена (±3 дня, та же сумма)
     const NOT = ['Инкассация', 'Сдача гостю', 'Размен валюты'];
-    const unitOf = (r) => (r.currency === 'USD' ? ' $' : ' сом');
+    const unitOf = (r) => ' ' + (window.KX_FX[r.currency] ? window.KX_FX[r.currency][2] : 'сом');
     const near = (a, b2) => Math.abs((new Date(a) - new Date(b2)) / 864e5) <= 3;
     exp.filter((r) => /касс/i.test(r.account || '') && r.date).forEach((r) => {
       const same = ops.filter((o) => o.kind === 'Расход' && o.currency === r.currency && Math.abs(+o.amount - +r.amount) < 0.5 && near(o.date, r.date));
