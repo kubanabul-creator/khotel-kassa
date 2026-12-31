@@ -603,6 +603,48 @@ def main():
         load_hr(db, sa, now, args.staff_import)
         load_buh(db, sa, now)
         load_mail(db, sa, now)
+    # итог шага виден в load_runs.message: строки табеля ради отметки времени каждый час не переписываются
+    note = load_concierge_tabel(db, now)
+    if note:
+        db.patch("load_runs", {"id": "eq.%d" % run["id"]}, {
+            "message": "удалено устаревших строк: %d; %s" % (len(stale_h) + len(stale_o) + len(stale_s), note)})
+
+
+def load_concierge_tabel(db, now, today=None):
+    """Табель из «ИИ-консьержа» (каждый час). Без TABEL_KEY в .env шаг пропускается. Ошибка здесь не мешает загрузке кассы."""
+    key = os.environ.get("TABEL_KEY", "").strip()
+    if not key:
+        return
+    import requests
+    import concierge_tabel as ct
+    url = os.environ.get("TABEL_URL", "").strip() or ct.DEFAULT_URL
+    try:
+        s = requests.Session()
+        got, parsed = [], []
+        for m in ct.months(today, os.environ.get("TABEL_FROM", "").strip() or None):
+            try:
+                parsed += ct.parse(ct.fetch(s, url, key, m))
+                got.append(m)
+            except Exception as e:  # noqa: BLE001  один месяц не ответил — остальные всё равно обновляем, его строки не трогаем
+                print("Табель из консьержа, %s: %s" % (m, e), file=sys.stderr)
+        if not got:
+            return "табель из консьержа: ошибка (консьерж не ответил)"
+        r = db.s.get(db.base + "timesheet", params={"select": "id,month," + ",".join(ct.FIELDS), "id": "like.*%s*" % ct.MARK,
+                                                    "month": "in.(%s)" % ",".join(got)}, timeout=60)
+        db._check(r, "чтение табеля консьержа")
+        write, drop, empty = ct.plan(parsed, r.json(), set(got))
+        for x in write:
+            x["loaded_at"] = now
+        db.upsert("timesheet", write, "id")
+        db.delete_in("timesheet", "id", drop)
+        msg = "табель из консьержа: месяцев %d, строк %d, изменено %d, убрано %d" % (len(got), len(parsed), len(write), len(drop))
+        if empty:
+            msg += "; пустой ответ за %s, прежние строки оставлены" % ", ".join(empty)
+        print(msg[0].upper() + msg[1:] + ".")
+        return msg
+    except (Exception, SystemExit) as e:  # noqa: BLE001  Supa при ошибке зовёт sys.exit: касса уже записана, падать незачем
+        print("Табель из консьержа загрузить не удалось: %s" % e, file=sys.stderr)
+        return "табель из консьержа: ошибка (%s)" % str(e)[:120]
 
 
 def load_buh(db, sa, now):

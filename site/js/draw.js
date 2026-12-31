@@ -1304,14 +1304,18 @@ if (payAll) payAll.addEventListener('change', () => {
   tabRows(tabSel()).forEach((r) => { if (payAll.checked) paySel.add(payKey(r)); else paySel.delete(payKey(r)); });
   savePaySel(); window.kxRerender();
 });
-const staffFor = (r) => {
+const staffMatch = (r) => {
   const same = baseRows('staff').filter((x) => window.kxSameName(x.full_name, r.name));
-  return same.find((x) => window.kxPosKey(x.position) === window.kxPosKey(r.position)) || same[0] || null;
+  const pos = same.filter((x) => window.kxPosKey(x.position) === window.kxPosKey(r.position));
+  // Имя из ИИ-консьержа бывает одним словом. Если под него подходит несколько человек из штатного, ставку не угадываем
+  if (r.con && (pos.length > 1 || (!pos.length && same.length > 1))) return {st: null, amb: (pos.length ? pos : same).map((x) => x.full_name)};
+  return {st: pos[0] || same[0] || null, amb: null};
 };
+const staffFor = (r) => staffMatch(r).st;
 const payRows = () => {
   const lk = tabLink();
   return sortTab(tabRows(tabSel())).filter((r) => paySel.has(payKey(r))).map((r) => {
-    const st = staffFor(r), l = lk.get(r.id) || {cash_adv: 0};
+    const sm = staffMatch(r), st = sm.st, l = lk.get(r.id) || {cash_adv: 0};
     const rate = st && st.shift_rate != null ? +st.shift_rate : null, sal = st && st.salary != null ? +st.salary : null;
     const fixed = st && (sal != null || st.salary_usd != null || st.bonus_pct != null);
     let now, month;
@@ -1325,7 +1329,7 @@ const payRows = () => {
       now = month == null ? null : month * frac;
     } else { now = null; month = null; }
     const adv = Math.max(+r.advance || 0, +l.cash_adv || 0);
-    return {r, st, rate, sal, now, month, adv, cash_adv: +l.cash_adv || 0, pay: month == null ? null : month - adv, position: r.position};
+    return {r, st, amb: sm.amb, rate, sal, now, month, adv, cash_adv: +l.cash_adv || 0, pay: month == null ? null : month - adv, position: r.position};
   });
 };
 live('pay-count', (el) => { const n = payRows().length; el.textContent = n ? '(' + n + ')' : ''; });
@@ -1372,7 +1376,8 @@ live('pay-rows', (tb) => {
     tdNode(tr, person(x.r.name)); td(tr, x.r.position);
     td(tr, x.r.done, 'num'); td(tr, x.r.done_shifts, 'num'); td(tr, x.r.hours, 'num');
     td(tr, x.rate, 'num'); td(tr, x.sal, 'num');
-    if (x.month == null) { const c = td(tr, 'ставка не задана', 'warn'); c.colSpan = 2; c.title = 'Впишите ставку за смену или оклад в «Штатном расписании»'; }
+    if (x.amb) { const c = td(tr, 'ставка не определена', 'warn'); c.colSpan = 2; c.title = 'В «Штатном расписании» под имя «' + x.r.name + '» подходят: ' + x.amb.join(', ') + '. Запишите в ИИ-консьерже имя с фамилией.'; }
+    else if (x.month == null) { const c = td(tr, 'ставка не задана', 'warn'); c.colSpan = 2; c.title = 'Впишите ставку за смену или оклад в «Штатном расписании»'; }
     else { td(tr, x.now, 'num'); td(tr, x.month, 'num'); }
     const ac = td(tr, x.adv, 'num'); ac.title = 'Аванс по табелю ' + fmt(+x.r.advance || 0) + ', из кассы ' + fmt(x.cash_adv);
     const pc = td(tr, x.pay, 'num'); if (x.pay != null) pc.classList.add('strong');
@@ -1391,7 +1396,7 @@ if (payXlsx) payXlsx.onclick = () => {
   const m = tabSel();
   const data = [['Сотрудник', 'Должность', 'Отработано дней', 'Отработано смен', 'Часов', 'Смен по графику', 'Ставка за смену', 'Оклад', 'Начислено на сегодня', 'Начислено за месяц', 'Аванс по табелю', 'Аванс из кассы', 'Удержан аванс', 'К выплате']]
     .concat(rows.map((x) => [x.r.name, x.r.position, x.r.done, x.r.done_shifts, x.r.hours, x.r.shifts, x.rate == null ? '' : x.rate, x.sal == null ? '' : x.sal,
-      x.now == null ? '' : Math.round(x.now), x.month == null ? '' : Math.round(x.month), +x.r.advance || 0, x.cash_adv, x.adv, x.pay == null ? 'ставка не задана' : Math.round(x.pay)]));
+      x.now == null ? '' : Math.round(x.now), x.month == null ? '' : Math.round(x.month), +x.r.advance || 0, x.cash_adv, x.adv, x.pay == null ? (x.amb ? 'ставка не определена: в штатном несколько человек с таким именем' : 'ставка не задана') : Math.round(x.pay)]));
   window.kxDownload(window.kxXlsx([{name: 'Зарплата ' + m, rows: data, widths: [28, 12, 10, 10, 8, 10, 10, 10, 12, 12, 12, 12, 12, 12]}]), 'Зарплата K Hotel ' + monLabel(m) + '.xlsx');
 };
 live('tabel-rows', (tb) => {
@@ -1447,20 +1452,22 @@ live('tabel-cal', (tbl) => {
   const [act, gone] = splitFired(rows, m);
   const each = (r) => {
     const tr = document.createElement('tr');
-    const c0 = document.createElement('td'); c0.className = 'cn ed'; c0.append(person(r.name)); c0.title = 'Нажмите, чтобы изменить или убрать';
-    c0.onclick = () => personMenu(c0, r);
-    const ps = document.createElement('small'); ps.textContent = r.position; c0.append(ps); tr.append(c0);
+    const c0 = document.createElement('td'); c0.className = 'cn ed' + (r.con ? ' con' : ''); c0.append(person(r.name)); c0.title = r.con ? 'Смены из ИИ-консьержа' : 'Нажмите, чтобы изменить или убрать';
+    c0.onclick = () => (r.con ? conMsg(c0, r) : personMenu(c0, r));
+    const ps = document.createElement('small'); ps.textContent = r.position + (r.con ? (r.position ? ' · ' : '') + 'консьерж' : ''); c0.append(ps); tr.append(c0);
     for (let i = 1; i <= n; i++) {
       const iso = m + '-' + String(i).padStart(2, '0'), raw = r.days[String(i)], c = window.kxCell(raw);
       const cell = document.createElement('td'); cell.className = 'cc ed k-' + c.kind + (iso === today ? ' td' : '') + (iso > today ? ' fut' : '');
       cell.tabIndex = 0; cell.setAttribute('role', 'button');
-      const lock = pastLocked(iso, raw, today);
+      const lock = !r.con && pastLocked(iso, raw, today);
       if (lock) cell.classList.add('lk');
-      cell.onclick = () => (lock ? lockMsg(cell) : dayMenu(cell, r, i, raw));
+      if (r.con) cell.classList.add('con');
+      cell.onclick = () => (r.con ? conMsg(cell, r) : lock ? lockMsg(cell) : dayMenu(cell, r, i, raw));
       cell.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); cell.onclick(); } };
-      cell.textContent = c.kind === 'work' ? String(raw).trim() : c.kind === 'off' ? '·' : c.kind === 'train' ? 'стж' : c.kind === 'fired' ? 'ув' : c.kind === 'mark' ? '!' : '';
+      cell.textContent = c.kind === 'work' ? String(raw).trim() : c.kind === 'off' ? '·' : c.kind === 'train' ? 'стж' : c.kind === 'fired' ? 'ув' : c.kind === 'mark' ? (c.short || '!') : '';
       cell.title = i + ' ' + MONG[+m.slice(5) - 1] + ': ' + (c.kind === 'work' ? c.hours + ' ч' : c.kind === 'off' ? 'выходной' : c.kind === 'train' ? 'стажировка' : c.kind === 'fired' ? 'уволен(а)' : c.kind === 'mark' ? c.text : 'не заполнено');
       if (lock) cell.title += ' · защищено';
+      if (r.con) cell.title += ' · из ИИ-консьержа';
       tr.append(cell);
     }
     const cs = document.createElement('td'); cs.className = 'num'; cs.textContent = String(r.shifts); tr.append(cs);
@@ -1555,9 +1562,29 @@ const lockMsg = (cell) => openPop(cell, 'Смена защищена', (pp) => {
   l.textContent = 'Эта смена уже прошла и заполнена. Изменить её может владелец, бухгалтер или сотрудник, которому владелец дал право «менять прошедшие смены».';
   pp.append(l);
 });
+// Смены сотрудников, которые ведутся в «ИИ-консьерже», здесь только читаются (решение владельца 28.12.2026)
+const conMsg = (cell, r) => openPop(cell, r.name + ' — ' + monLabel(r.month), (pp) => {
+  const l = document.createElement('div'); l.className = 'pl';
+  l.textContent = 'Смены этого сотрудника ставят в ИИ-консьерже, раздел «Табель». Здесь они только показаны и обновляются сами раз в час.';
+  pp.append(l);
+  if (r.note) { const n = document.createElement('div'); n.className = 'pl'; n.textContent = 'За месяц: ' + r.note + '.'; pp.append(n); }
+  // аванс консьерж не ведёт: его вписывают здесь, загрузчик это поле не трогает
+  if (window.kxDb && window.kxCan && window.kxCan.tabel) {
+    const l2 = document.createElement('div'); l2.className = 'pl'; l2.textContent = 'Аванс по табелю, сом'; pp.append(l2);
+    const raw = tabRaw(r.id) || {};
+    const av = popInput(pp, {value: raw.advance == null ? '' : String(raw.advance), placeholder: 'например, 5000', ok: 'Сохранить'}, async () => {
+      const v = av.value.trim().replace(/\s/g, '').replace(',', '.');
+      if (v !== '' && !(+v >= 0)) { alert('Аванс — число, например 5000.'); return; }
+      closePop(); busy(cell, true);
+      try { putRow('tabel', await window.kxDb.update('timesheet', r.id, {advance: v === '' ? null : +v})); } catch (e) { busy(cell, false); fail(e); }
+    });
+    av.inputMode = 'decimal';
+  }
+});
 const hasPastFilled = (r) => !(window.kxCan && window.kxCan.past) && Object.entries(r.days || {}).some(([d, v]) => pastLocked(r.month + '-' + String(d).padStart(2, '0'), v, window.kxToday()));
 const dayMenu = (cell, r, day, raw) => {
   if (!window.kxDb) return;
+  if (window.kxFromConcierge(r)) { conMsg(cell, r); return; }
   const save = async (v) => {
     closePop(); busy(cell, true);
     try { putRow('tabel', await window.kxDb.setDay(r.id, day, String(v).trim())); } catch (e) { busy(cell, false); fail(e); }
@@ -1572,6 +1599,7 @@ const dayMenu = (cell, r, day, raw) => {
   });
 };
 const personMenu = (cell, r) => {
+  if (window.kxFromConcierge(r)) { conMsg(cell, r); return; }
   if (!window.kxDb || !(window.kxCan && window.kxCan.tabel)) return;
   const raw = tabRaw(r.id) || {};
   openPop(cell, r.name + ' — ' + monLabel(r.month), (pp) => {
@@ -1643,7 +1671,7 @@ if (addMonthBtn) addMonthBtn.onclick = async () => {
   const d = new Date(Date.UTC(+last.slice(0, 4), +last.slice(5), 1)); const nm = d.toISOString().slice(0, 7);
   // Уволенные (последний день месяца — «уволен(а)») в новый месяц не переносятся
   const firedAtEnd = (x) => { const d = x.days || {}; const lastDay = Math.max(0, ...Object.keys(d).filter((k) => String(d[k]).trim()).map(Number)); return lastDay > 0 && /^увол/i.test(String(d[String(lastDay)]).trim()); };
-  const from = baseRows('tabel').filter((x) => x.month === last && !firedAtEnd(x)).sort((a, b) => a.row_no - b.row_no);
+  const from = baseRows('tabel').filter((x) => x.month === last && !firedAtEnd(x) && !window.kxFromConcierge(x)).sort((a, b) => a.row_no - b.row_no);
   if (!confirm('Создать табель за ' + monLabel(nm) + '? В него перейдут ' + from.length + ' сотрудников из ' + monLabel(last) + ', дни будут пустые.')) return;
   addMonthBtn.disabled = true;
   try {
@@ -1654,8 +1682,11 @@ if (addMonthBtn) addMonthBtn.onclick = async () => {
   addMonthBtn.disabled = false;
 };
 live('tabel-edited', (el) => {
-  const rows = baseRows('tabel').filter((x) => x.month === tabSel() && x.updated_at).sort((a, b) => (a.updated_at < b.updated_at ? 1 : -1));
-  el.textContent = rows.length ? 'Последняя правка: ' + whoLogin(rows[0].updated_by) + ', ' + stamp2(rows[0].updated_at) + '.' : '';
+  const mine = baseRows('tabel').filter((x) => x.month === tabSel());
+  const rows = mine.filter((x) => x.updated_at && !window.kxFromConcierge(x)).sort((a, b) => (a.updated_at < b.updated_at ? 1 : -1));
+  const con = mine.filter(window.kxFromConcierge), at = con.map((x) => x.loaded_at).filter(Boolean).sort().pop();
+  el.textContent = [con.length ? 'Из ИИ-консьержа: ' + con.length + ' чел.' + (at ? ', последнее изменение ' + stamp2(at) : '') + '. Их смены ставят там.' : '',
+    rows.length ? 'Последняя правка здесь: ' + whoLogin(rows[0].updated_by) + ', ' + stamp2(rows[0].updated_at) + '.' : ''].filter(Boolean).join(' ');
 });
 
 // Штатное расписание

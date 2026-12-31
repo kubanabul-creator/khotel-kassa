@@ -577,6 +577,10 @@ html,body{margin:0;padding:0}
 
 /* Прошедшие заполненные смены под защитой */
 .kx .tcal td.cc.lk{cursor:not-allowed;background-image:linear-gradient(225deg,color-mix(in srgb,var(--muted) 55%,transparent) 0 5px,transparent 5px)}
+/* Табель из ИИ-консьержа: строки только для чтения */
+.kx .tcal td.cc.con{cursor:default}
+.kx .tcal td.cc.con:hover{outline:1px dashed var(--muted);outline-offset:-2px}
+.kx .tcal td.cn.con small{color:var(--blue)}
 .kx .tcal td.cc.lk:hover{outline-color:var(--muted)}
 .kx .lk-note{font-size:13px;color:var(--muted);margin:6px 0 0}
 .kx[data-past="1"] .lk-note{display:none}
