@@ -39,7 +39,7 @@ TITLE_RE = re.compile(r"^\s*(\d{2})\.(\d{2})\.(\d{4})\s+(\S+)\s*$")
 SRC_TITLE_RE = re.compile(r"^\s*(\d{1,2})[./](\d{1,2})[./](\d{4}|\d{2})\s*(\S+)\s*$")
 LAT = {"A": "А", "B": "В", "a": "а", "e": "е", "o": "о", "c": "с", "p": "р", "x": "х"}
 # Пометки безнала в примечании к строке
-CASHLESS_RE = re.compile(r"\bqr\b|кюар|кьюар|куар|optima|оптима|карт|card|терминал|mbank|мбанк")
+CASHLESS_RE = re.compile(r"\bqr\b|кюар|кьюар|куар|optima|оптима|карт|card|терминал|mbank|мбанк|бакай|bakai")
 NOT_COST = ("Размен валюты", "Сдача гостю", "Инкассация")
 # Наличная валюта: код, приставка полей в таблице shifts, колонки листа (приход и остаток, расход)
 FX = (("USD", "usd", 3, 9), ("EUR", "eur", 4, 10), ("RUB", "rub", 5, 11))
@@ -250,8 +250,11 @@ def income_type(t, foreign=False):
 def channel(t):
     if "дир" in t: return "Директор QR"
     if "оптима" in t or "optima" in t: return "Оптима"
-    if "kicb" in t: return "KICB"
-    if "ккб" in t: return "ККБ"
+    # KICB пишут и по-русски: «кисб», «кицб»; латиницей бывает и «kisb»
+    if re.search(r"kicb|kisb|кисб|кицб", t): return "KICB"
+    if "бакай" in t or "bakai" in t: return "Бакай"
+    if re.search(r"мбанк|м-банк|mbank|m-bank", t): return "MBank"
+    if "ккб" in t or "kkb" in t: return "ККБ"
     if "dingo" in t: return "Dingo"
     return "Не указан"
 

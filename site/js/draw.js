@@ -223,7 +223,8 @@ const ICON = {
   bulb: '<path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/>',
   chat: '<path d="M4 5h16v11H9l-5 4z"/>',
   copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>',
-  info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5h.01"/>'
+  info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5h.01"/>',
+  archive: '<rect x="3" y="4" width="18" height="5" rx="1.5"/><path d="M5 9v9a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9M10 13h4"/>'
 };
 const svgIcon = (name) => {
   const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -231,7 +232,7 @@ const svgIcon = (name) => {
   s.innerHTML = ICON[name] || ICON.box;
   return s;
 };
-const BANK = {'Наличные': ['var(--blue)', 'Н'], 'Оптима': ['var(--green)', 'О'], 'KICB': ['var(--sky)', 'K'], 'ККБ': ['var(--rose)', 'К'],
+const BANK = {'Наличные': ['var(--blue)', 'Н'], 'Оптима': ['var(--green)', 'О'], 'KICB': ['var(--sky)', 'K'], 'ККБ': ['var(--rose)', 'К'], 'Бакай': ['var(--orange)', 'Б'], 'MBank': ['#12a5a5', 'M'],
   'Dingo': ['var(--amber)', 'D'], 'Директор QR': ['var(--violet)', 'Д'], 'Не указан': ['var(--grey)', '?']};
 const bankColor = (b) => (BANK[b] || BANK['Не указан'])[0];
 const CAT = {'Закуп': ['cart', 'var(--orange)'], 'Авансы и выдачи': ['user', 'var(--violet)'], 'Вода': ['drop', 'var(--sky)'], 'Трансфер': ['car', 'var(--blue)'],
@@ -583,7 +584,7 @@ dash.draw('incdaily-rows', (tb) => {
     const tr = document.createElement('tr'); tr.dataset.key = r.day;
     if (r.day === 'Итого') tr.className = 'total';
     td(tr, r.day === 'Итого' ? 'Итого' : r.day + ', ' + r.wd, 'lbl');
-    ['cash', 'optima', 'kicb', 'kkb', 'dingo', 'dirqr', 'unknown', 'total'].forEach((k) => td(tr, r[k], 'num'));
+    ['cash', 'optima', 'kicb', 'kkb', 'bakai', 'mbank', 'dingo', 'dirqr', 'unknown', 'total'].forEach((k) => td(tr, r[k], 'num'));
     td(tr, fxList(r).join(', ') || '—', 'txtnum').classList.toggle('zero', !fxList(r).length);
     tb.append(tr);
   });
@@ -861,8 +862,32 @@ let anomStatus = 'Все';
 const statusMap = () => { const d = dash.data('astatus'); return new Map(d.status === 'ok' ? d.data.map((r) => [r.key, r]) : []); };
 const stOf = (x, m) => { const r = m.get(x.k); return r && r.status ? r.status : ''; };
 const isOpen = (x, m) => { const st = stOf(x, m); return !st || st === 'В проверке'; };
+// Архив (27.12.2026, просьба бухгалтера): разобранную нестыковку бухгалтерии можно убрать из списков. Она не удаляется:
+// лежит в «Архиве», её можно вернуть. Если цифры в таблице изменятся, у нестыковки будет новый ключ и она появится снова.
+const ARCH_GROUP = 'Бухгалтерия';
+const isArch = (x, m) => { const r = m.get(x.k); return !!(r && r.archived_at); };
+const canArch = () => !!(window.kxCan && (window.kxCan.anom || window.kxCan.buh));
+const setArch = async (list, on) => {
+  const m = statusMap();
+  try {
+    const saved = await window.kxArchive(list.map((x) => ({key: x.k, status: stOf(x, m)})), on);
+    const keys = new Set(saved.map((r) => r.key)), d = dash.data('astatus');
+    dash.setBase('astatus', (d.status === 'ok' ? d.data : []).filter((r) => !keys.has(r.key)).concat(saved)); dash.refresh();
+    return true;
+  } catch (e) {
+    console.error(e);
+    alert(/archived_at/.test(String(e && e.message)) ? 'Архив ещё не включён в базе: владельцу нужно добавить колонку archived_at (см. README, «Архив нестыковок»).' : 'Не удалось сохранить. Проверьте интернет и попробуйте ещё раз.');
+    return false;
+  }
+};
+const archBtn = (x, on) => {
+  const b = document.createElement('button'); b.type = 'button'; b.className = 'iconb'; b.append(svgIcon(on ? 'archive' : 'undo'));
+  b.title = on ? 'Убрать в архив' : 'Вернуть из архива'; b.setAttribute('aria-label', b.title);
+  b.onclick = async () => { b.disabled = true; if (!(await setArch([x], on))) b.disabled = false; };
+  return b;
+};
 live('anom-badge', (el) => {
-  const l = anomAll(), m = statusMap();
+  const m = statusMap(), l0 = anomAll(), l = l0 && l0.filter((x) => !isArch(x, m));
   const n = l ? l.filter((x) => x.level !== 'info' && isOpen(x, m)).length : 0;
   el.hidden = !n; el.textContent = n > 99 ? '99+' : String(n);
   const mbg = document.getElementById('menu-badge');
@@ -872,9 +897,9 @@ live('anom-badge', (el) => {
 live('anom-period', (el) => { const d = dash.data('daily'); el.textContent = d.status === 'ok' ? periodLabel() : ''; });
 live('anom-kpis', (el) => {
   el.replaceChildren();
-  const l = anomAll();
-  if (!l) { el.textContent = '—'; return; }
-  const m = statusMap();
+  const l0 = anomAll();
+  if (!l0) { el.textContent = '—'; return; }
+  const m = statusMap(), l = l0.filter((x) => !isArch(x, m));
   const real = l.filter((x) => x.level !== 'info');
   const open = real.filter((x) => isOpen(x, m)).length;
   const sum = (t) => l.filter((x) => x.type === t).reduce((a, x) => a + (+x.amount || 0), 0);
@@ -905,7 +930,7 @@ live('anom-kpis', (el) => {
 });
 live('anom-groups', (el) => {
   el.replaceChildren();
-  const l = anomAll() || [];
+  const m0 = statusMap(), l = (anomAll() || []).filter((x) => !isArch(x, m0));
   AGROUPS.forEach((g) => {
     const b = document.createElement('button'); b.type = 'button';
     const n = g === 'Все' ? l.length : l.filter((x) => x.group === g).length;
@@ -916,9 +941,11 @@ live('anom-groups', (el) => {
 });
 live('anom-sfilter', (el) => {
   el.replaceChildren();
-  const l = (anomAll() || []).filter((x) => anomGroup === 'Все' || x.group === anomGroup), m = statusMap();
-  ['Все', 'Не разобрано', ...STATUSES].forEach((g) => {
-    const n = g === 'Все' ? l.length : g === 'Не разобрано' ? l.filter((x) => !stOf(x, m)).length : l.filter((x) => stOf(x, m) === g).length;
+  const m = statusMap(), inG = (anomAll() || []).filter((x) => anomGroup === 'Все' || x.group === anomGroup);
+  const l = inG.filter((x) => !isArch(x, m)), arch = inG.length - l.length;
+  if (anomStatus === 'Архив' && !arch) anomStatus = 'Все';
+  ['Все', 'Не разобрано', ...STATUSES].concat(arch ? ['Архив'] : []).forEach((g) => {
+    const n = g === 'Архив' ? arch : g === 'Все' ? l.length : g === 'Не разобрано' ? l.filter((x) => !stOf(x, m)).length : l.filter((x) => stOf(x, m) === g).length;
     const b = document.createElement('button'); b.type = 'button';
     b.textContent = g + ' ' + n; b.setAttribute('aria-pressed', String(g === anomStatus));
     b.onclick = () => { anomStatus = g; window.kxRerender(); };
@@ -976,7 +1003,8 @@ const ASK = {
   'Крупный расход': 'Что купили на эту сумму? Пришлите, пожалуйста, фото чека или накладной.',
   'Смена не принята': 'Отметьте, пожалуйста, в листе, кто принял смену («Принял»).',
   'Нет листа смены': 'Кто работал в эту смену? Заполните, пожалуйста, лист кассы.',
-  'На QR директора': ''
+  'На QR директора': '',
+  'Доходы не сходятся с кассой': 'Сверьте, пожалуйста, поступления по этому счёту за месяц с кассой ресепшена: каких оплат нет или какие записаны лишними?'
 };
 // Разбор: {chain: [[подпись, сумма, вид]], rows: [строки смены], why, hints: [], ask, head}
 const explainAnom = (x) => {
@@ -1129,9 +1157,22 @@ live('anom-rows', (tb) => {
   tb.replaceChildren();
   const all = anomAll(), m = statusMap();
   if (!all) return;
-  const l = all.filter((x) => (anomGroup === 'Все' || x.group === anomGroup)
-    && (anomStatus === 'Все' || (anomStatus === 'Не разобрано' ? !stOf(x, m) : stOf(x, m) === anomStatus)));
+  const inArch = anomStatus === 'Архив';
+  const l = all.filter((x) => (anomGroup === 'Все' || x.group === anomGroup) && isArch(x, m) === inArch
+    && (anomStatus === 'Все' || inArch || (anomStatus === 'Не разобрано' ? !stOf(x, m) : stOf(x, m) === anomStatus)));
   if (!l.length) { const tr = document.createElement('tr'); td(tr, all.length ? 'Нет нестыковок с таким фильтром.' : 'За этот период нестыковок не найдено.', 'ok').colSpan = 8; tb.append(tr); return; }
+  // Бухгалтерия: всё, что сейчас в списке, одним нажатием в архив (или обратно)
+  const bulk = canArch() ? l.filter((x) => x.group === ARCH_GROUP) : [];
+  if (bulk.length > 1 && (inArch || anomGroup === ARCH_GROUP)) {
+    const tr = document.createElement('tr'); tr.className = 'arch-bar noprint'; const c = document.createElement('td'); c.colSpan = 8;
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'btn'; b.append(svgIcon(inArch ? 'undo' : 'archive'), document.createTextNode(inArch ? 'Вернуть из архива все ' + bulk.length : 'Убрать в архив все ' + bulk.length));
+    b.onclick = async () => {
+      const nn = buhPl(bulk.length, ['нестыковку', 'нестыковки', 'нестыковок']);
+      if (!confirm(inArch ? 'Вернуть из архива ' + nn + ' бухгалтерии?' : 'Убрать в архив ' + nn + ' бухгалтерии из этого списка? Их можно будет вернуть из «Архива».')) return;
+      b.disabled = true; if (!(await setArch(bulk, !inArch))) b.disabled = false;
+    };
+    c.append(b); tr.append(c); tb.append(tr);
+  }
   l.forEach((x) => {
     const oid = x.k || String(x.id), open = anomOpen.has(oid);
     const tr = document.createElement('tr'); tr.dataset.key = String(x.id);
@@ -1148,7 +1189,7 @@ live('anom-rows', (tb) => {
     const cp = document.createElement('button'); cp.type = 'button'; cp.className = 'iconb'; cp.append(svgIcon('copy'));
     cp.title = 'Скопировать сообщение сотруднику'; cp.setAttribute('aria-label', cp.title);
     cp.onclick = () => anomCopy(anomMsg(x, explainAnom(x)), cp);
-    act.append(more, cp); tcell.append(act);
+    act.append(more, cp); if (x.group === ARCH_GROUP && canArch()) act.append(archBtn(x, !inArch)); tcell.append(act);
     tb.append(tr);
     if (open) {
       const d = anomDetail(x, 8); d.tr.dataset.key = String(x.id) + '-x'; tb.append(d.tr);
@@ -1187,10 +1228,10 @@ const anomXlsx = () => {
   if (!l || !window.kxXlsx) return;
   const lv = {error: 'Серьёзно', check: 'Проверить', info: 'Для сведения'};
   const m = statusMap();
-  const rows = [['Важность', 'Статус', 'Кто поставил', 'Дата', 'Смена или номер', 'Кассир', 'Раздел', 'Что не так', 'Подробно', 'Сумма, сом']]
-    .concat(l.map((x) => [lv[x.level] || '', stOf(x, m) || 'Не разобрано', m.get(x.k) && m.get(x.k).status ? whoLogin(m.get(x.k).updated_by) + ', ' + stamp2(m.get(x.k).updated_at) : '', x.date.slice(8, 10) + '.' + x.date.slice(5, 7) + '.' + x.date.slice(0, 4), x.key || '', x.who || '', x.group, x.type, x.text, x.amount == null ? '' : Math.round(+x.amount)]));
+  const rows = [['Важность', 'Статус', 'Кто поставил', 'Дата', 'Смена или номер', 'Кассир', 'Раздел', 'Что не так', 'Подробно', 'Сумма, сом', 'Архив']]
+    .concat(l.map((x) => [lv[x.level] || '', stOf(x, m) || 'Не разобрано', m.get(x.k) && m.get(x.k).status ? whoLogin(m.get(x.k).updated_by) + ', ' + stamp2(m.get(x.k).updated_at) : '', x.date.slice(8, 10) + '.' + x.date.slice(5, 7) + '.' + x.date.slice(0, 4), x.key || '', x.who || '', x.group, x.type, x.text, x.amount == null ? '' : Math.round(+x.amount), isArch(x, m) ? 'в архиве' : '']));
   const p = periodLabel().replace(/[^\wа-яА-ЯёЁ.\- ]/g, '').trim();
-  window.kxDownload(window.kxXlsx([{name: 'Нестыковки', rows, widths: [12, 15, 20, 11, 14, 14, 13, 22, 90, 12]}]), 'Нестыковки K Hotel ' + p + '.xlsx');
+  window.kxDownload(window.kxXlsx([{name: 'Нестыковки', rows, widths: [12, 15, 20, 11, 14, 14, 13, 22, 90, 12, 10]}]), 'Нестыковки K Hotel ' + p + '.xlsx');
 };
 const axb = document.getElementById('anom-xlsx');
 if (axb) axb.addEventListener('click', anomXlsx);
@@ -2108,7 +2149,7 @@ window.addEventListener('afterprint', applyTabelSub);
 // Вкладка «Бухгалтерия»: таблица бухгалтера «Расходы и Доходы» (загрузчик читает её каждый час).
 // Период — день, неделя (пн–вс) или месяц вокруг выбранной даты — действует на все блоки вкладки.
 const BUH_BIG = 50000, BUH_LIMIT = 20, BUH_ANOM_LIMIT = 5;
-let buhMode = 'month', buhDate = null, buhExpAll = false, buhAnomAll = false, buhFilter = null;
+let buhMode = 'month', buhDate = null, buhExpAll = false, buhAnomAll = false, buhFilter = null, buhArch = false;
 const buhRows = () => { const d = dash.data('buh'); return d.status === 'ok' ? d.data : null; };
 const addDays = (s, n) => { const d = new Date(s + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 const monEnd = (m) => m + '-' + String(new Date(Date.UTC(+m.slice(0, 4), +m.slice(5, 7), 0)).getUTCDate()).padStart(2, '0');
@@ -2158,7 +2199,7 @@ const buhLabel = (g) => {
 const buhFor = (g) => (!g ? '' : g.mode === 'day' ? 'за ' + dLong(g.from) : g.mode === 'week' ? 'за неделю ' + buhLabel(g).replace(/ \d{4}$/, '') : 'за ' + monLabel(g.month));
 const buhBounds = () => { const ds = buhDates(); return ds.length ? [ds[0], ds[ds.length - 1]] : null; };
 const buhSearch = () => document.querySelector('.kx input[data-search="buh-exp-rows"]');
-const buhReset = () => { buhExpAll = false; buhAnomAll = false; buhFilter = null; const i = buhSearch(); if (i) i.value = ''; };
+const buhReset = () => { buhExpAll = false; buhAnomAll = false; buhArch = false; buhFilter = null; const i = buhSearch(); if (i) i.value = ''; };
 const buhCan = (dir) => {
   const g = buhRange(), b = buhBounds(); if (!g) return false;
   if (g.mode === 'month') return buhMonths().some((m) => (dir < 0 ? m < g.month : m > g.month));
@@ -2343,7 +2384,7 @@ live('buh-kpi', (el) => {
     const d = (cur - prev) / prev;
     return [(d >= 0 ? '+' : '−') + Math.abs(Math.round(d * 100)) + '% ' + pv.label, Math.abs(d) < 0.005 ? '' : (d > 0) === goodUp ? 'up' : 'down'];
   };
-  const an = buhAnomList(g) || [], bad = an.filter((x) => x.level === 'error').length;
+  const am = statusMap(), an = (buhAnomList(g) || []).filter((x) => !isArch(x, am)), bad = an.filter((x) => x.level === 'error').length;
   const diff = kgs - out;
   const items = [
     ['green', 'up', 'Поступило, сом', noInc ? '—' : fmt(kgs), '',
@@ -2480,17 +2521,34 @@ live('buh-exp-more', (el) => {
 });
 { const i = buhSearch(); if (i) i.addEventListener('input', () => { if (rer['buh-exp-rows']) rer['buh-exp-rows'](); if (rer['buh-exp-more']) rer['buh-exp-more'](); }); }
 live('buh-anom-title', (el) => {
-  const g = buhRange(), l = buhAnomList(g);
-  el.textContent = l ? buhFor(g) + (l.length ? ' · ' + l.length : '') : '';
+  const g = buhRange(), m = statusMap(), l = buhAnomList(g), n = l ? l.filter((x) => !isArch(x, m)).length : 0;
+  el.textContent = l ? buhFor(g) + (n ? ' · ' + n : '') : '';
 });
 live('buh-anom', (el) => {
   el.replaceChildren();
-  const g = buhRange(), l = buhAnomList(g);
-  if (!l) return;
-  if (!l.length) { const p = document.createElement('p'); p.className = 'empty-msg'; p.textContent = 'За этот период расхождений не найдено.'; el.append(p); return; }
-  const canSt = !!(window.kxCan && window.kxCan.anom), m = statusMap();
+  const g = buhRange(), l0 = buhAnomList(g);
+  if (!l0) return;
+  const canSt = !!(window.kxCan && window.kxCan.anom), canA = canArch(), m = statusMap();
+  const nArch = l0.filter((x) => isArch(x, m)).length;
+  if (buhArch && !nArch) buhArch = false;
+  const l = l0.filter((x) => isArch(x, m) === buhArch);
+  // «Архив N» и «всё в архив»: строка над списком
+  if (canA && (nArch || l.length)) {
+    const bar = document.createElement('div'); bar.className = 'arch-tools noprint';
+    if (nArch) { const t = document.createElement('button'); t.type = 'button'; t.className = 'btn' + (buhArch ? ' on' : ''); t.setAttribute('aria-pressed', String(buhArch));
+      t.append(svgIcon('archive'), document.createTextNode(buhArch ? 'Назад к списку' : 'Архив ' + nArch)); t.onclick = () => { buhArch = !buhArch; buhAnomAll = false; window.kxRerender(); }; bar.append(t); }
+    if (l.length > 1) { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn';
+      b.append(svgIcon(buhArch ? 'undo' : 'archive'), document.createTextNode(buhArch ? 'Вернуть все ' + l.length : 'Убрать в архив все ' + l.length));
+      b.onclick = async () => {
+        const nn = buhPl(l.length, ['нестыковку', 'нестыковки', 'нестыковок']);
+        if (!confirm(buhArch ? 'Вернуть из архива ' + nn + ' ' + buhFor(g) + '?' : 'Убрать в архив ' + nn + ' ' + buhFor(g) + '? Их можно будет вернуть из «Архива».')) return;
+        b.disabled = true; if (!(await setArch(l, !buhArch))) b.disabled = false;
+      }; bar.append(b); }
+    el.append(bar);
+  }
+  if (!l.length) { const p = document.createElement('p'); p.className = 'empty-msg'; p.textContent = nArch ? 'Все расхождения за этот период убраны в архив.' : 'За этот период расхождений не найдено.'; el.append(p); return; }
   const tbl = document.createElement('table'); tbl.className = 'cards-m';
-  tbl.innerHTML = '<thead><tr><th>Что</th><th>Уровень</th><th>День</th><th class="num">Сумма</th><th>Подробно</th>' + (canSt ? '<th>Статус</th>' : '') + '</tr></thead>';
+  tbl.innerHTML = '<thead><tr><th>Что</th><th>Уровень</th><th>День</th><th class="num">Сумма</th><th>Подробно</th>' + (canSt ? '<th>Статус</th>' : '') + (canA ? '<th>Архив</th>' : '') + '</tr></thead>';
   const tb = document.createElement('tbody'); if (!buhAnomAll) tb.className = 'lim';
   l.forEach((x, i) => {
     const tr = document.createElement('tr'); if (i >= BUH_ANOM_LIMIT) tr.className = 'more';
@@ -2499,6 +2557,7 @@ live('buh-anom', (el) => {
     td(tr, x.key === 'месяц' ? 'месяц' : x.day);
     td(tr, x.amount == null ? '' : fmt(x.amount), 'txtnum'); td(tr, x.text).classList.add('wide');
     if (canSt) statusCell(tr, x, m);
+    if (canA) tdNode(tr, archBtn(x, !buhArch), 'archc noprint');
     tb.append(tr);
   });
   tbl.append(tb); labelCards(tbl);
@@ -2511,6 +2570,48 @@ live('buh-anom', (el) => {
     const s = document.createElement('span'); s.className = 'sub'; s.textContent = buhAnomAll ? 'Показаны все ' + l.length : 'Показаны первые ' + BUH_ANOM_LIMIT + ' из ' + l.length + ', сначала серьёзные';
     w.append(b, s); el.append(w);
   }
+});
+// Сверка доходов с ресепшеном за выбранный период. Правило — window.kxIncomeCheck в calcs.js
+const SV_TEXT = {eq: ['Сходится', 'ok'], way: ['В пути', 'info'], late: ['За прошлые дни', 'info'], pool: ['Банк не указан', 'warn'], bad: ['Не сходится', 'bad'], nobuh: ['Нет колонки', 'info'], norec: ['Нет в кассе', 'info']};
+const buhSv = (g) => {
+  const rows = buhRows(), od = dash.data('ops');
+  if (!g || !rows || od.status !== 'ok') return null;
+  const model = window.kxIncomeModel(rows, od.data), bd = [...model.values()].flatMap((A) => A.buh.map((x) => x.date)).sort();
+  if (!od.data.length || !bd.length) return {rows: [], none: !od.data.length ? 'Нет данных кассы ресепшена: сверить не с чем.' : 'В листе «Доходы» нет записей.'};
+  // дальше последней записи бухгалтера не сверяем: эти дни она ещё не внесла
+  const last = bd[bd.length - 1], to = g.to < last ? g.to : last;
+  if (to < g.from) return {rows: [], none: 'За этот период записей бухгалтера ещё нет (последняя — ' + isoDM(last) + ').'};
+  return {rows: window.kxIncomeCheck(model, g.from, to), to, cut: to < g.to && to < window.kxToday() ? to : null};
+};
+const svWhy = (r) => window.kxIncomeWhy(r);
+live('buh-sv-title', (el) => { const g = buhRange(); el.textContent = g && buhRows() ? buhFor(g) : ''; });
+live('buh-sv', (el) => {
+  el.replaceChildren();
+  const g = buhRange(), sv = buhSv(g);
+  if (!sv) return;
+  const note = (t) => { const p = document.createElement('p'); p.className = 'empty-msg'; p.textContent = t; el.append(p); };
+  if (!sv.rows.length) { note(sv.none || 'За этот период поступлений нет ни у ресепшена, ни у бухгалтера.'); return; }
+  const tbl = document.createElement('table'); tbl.className = 'cards-m sv';
+  tbl.innerHTML = '<thead><tr><th>Счёт</th><th class="num">Принял ресепшен</th><th class="num">Поступило у бухгалтера</th><th class="num">Разница</th><th>Итог</th><th>Пояснение</th></tr></thead>';
+  const tb = document.createElement('tbody');
+  const money = (v, r) => (Math.abs(v) < 0.5 ? '—' : fmt(v) + (r.cur === 'KGS' ? '' : ' ' + r.cur));
+  sv.rows.forEach((r) => {
+    const tr = document.createElement('tr'); if (r.state === 'bad') tr.className = 'sv-bad';
+    td(tr, window.kxAccName(r.acc), 'lbl'); td(tr, money(r.rec, r), 'txtnum'); td(tr, money(r.buh, r), 'txtnum');
+    td(tr, Math.abs(r.diff) < 0.5 ? '—' : (r.diff > 0 ? '+' : '−') + fmt(Math.abs(r.diff)), 'txtnum');
+    const [t, c] = SV_TEXT[r.state]; const pl = document.createElement('span'); pl.className = 'pill ' + c; pl.textContent = t; tdNode(tr, pl);
+    td(tr, svWhy(r)).classList.add('wide');
+    tb.append(tr);
+  });
+  const kgs = sv.rows.filter((r) => r.cur === 'KGS');
+  if (kgs.length > 1) {
+    const tr = document.createElement('tr'); tr.className = 'total'; const R = d3.sum(kgs, (r) => r.rec), B = d3.sum(kgs, (r) => r.buh);
+    td(tr, 'Итого, сом', 'lbl'); td(tr, fmt(R), 'txtnum'); td(tr, fmt(B), 'txtnum'); td(tr, Math.abs(R - B) < 0.5 ? '—' : (R > B ? '+' : '−') + fmt(Math.abs(R - B)), 'txtnum'); td(tr, ''); td(tr, '');
+    tb.append(tr);
+  }
+  tbl.append(tb); labelCards(tbl);
+  const sc = document.createElement('div'); sc.className = 'scroll'; sc.append(tbl); el.append(sc);
+  if (sv.cut) note('Сверено по ' + isoDM(sv.cut) + ': позже записей бухгалтера нет.');
 });
 // Excel: расходы, поступления по дням и нестыковки за выбранный период
 { const bx = document.getElementById('buh-xlsx'); if (bx) bx.onclick = () => {
@@ -2526,9 +2627,10 @@ live('buh-anom', (el) => {
     let s = 0; const row = accs.map((a) => { const rows = inc.filter((r) => r.date === d && accCol(r) === a), v = sumOf(rows); if (rows.length && rows[0].currency === 'KGS') s += v; return v || ''; });
     return [dfull(d)].concat(row, [s]);
   }));
-  const s3 = [['День', 'Что', 'Уровень', 'Сумма', 'Подробно']].concat((buhAnomList(g) || []).map((x) => [x.key === 'месяц' ? 'месяц' : dfull(x.date), x.type, (LEVEL[x.level] || LEVEL.check)[0], x.amount == null ? '' : +x.amount, x.text]));
+  const am = statusMap(), s3 = [['День', 'Что', 'Уровень', 'Сумма', 'Подробно', 'Архив']].concat((buhAnomList(g) || []).map((x) => [x.key === 'месяц' ? 'месяц' : dfull(x.date), x.type, (LEVEL[x.level] || LEVEL.check)[0], x.amount == null ? '' : +x.amount, x.text, isArch(x, am) ? 'в архиве' : '']));
+  const sv = buhSv(g), s5 = [['Счёт', 'Валюта', 'Принял ресепшен', 'Поступило у бухгалтера', 'Разница', 'Итог', 'Пояснение']].concat(((sv && sv.rows) || []).map((r) => [window.kxAccName(r.acc), r.cur, r.rec, r.buh, r.diff, SV_TEXT[r.state][0], svWhy(r)]));
   window.kxDownload(window.kxXlsx([{name: 'Расходы', rows: s1, widths: [12, 28, 24, 20, 14, 10, 40]}, {name: 'Переводы, не расход', rows: s4, widths: [12, 28, 24, 20, 14, 10, 40]}, {name: 'Поступления', rows: s2, widths: [12].concat(accs.map(() => 16), [14])},
-    {name: 'Нестыковки', rows: s3, widths: [12, 28, 12, 14, 90]}]), 'Бухгалтерия K Hotel ' + buhLabel(g) + '.xlsx');
+    {name: 'Нестыковки', rows: s3, widths: [12, 28, 12, 14, 90]}, {name: 'Сверка доходов', rows: s5, widths: [22, 9, 18, 22, 14, 16, 80]}]), 'Бухгалтерия K Hotel ' + buhLabel(g) + '.xlsx');
 }; }
 
 // Вкладка «1С»: данные бухгалтерской базы (таблицы onec_*). Период — месяц, год или всё время — действует

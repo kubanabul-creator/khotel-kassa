@@ -917,3 +917,9 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 @media(max-width:999px){.kx input:not([type=checkbox]):not([type=radio]):not([type=range]),.kx select,.kx textarea{font-size:16px!important}}
 /* Телефон: шапка не забирает свободную высоту, содержимое начинается сразу под ней (раньше при короткой странице всё уезжало вниз) */
 @media(max-width:999px){.kx{grid-template-rows:auto 1fr;align-content:start}}
+/* Архив нестыковок бухгалтерии и сверка доходов с ресепшеном */
+.kx .arch-tools{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}
+.kx .arch-tools .btn.on{border-color:var(--blue);color:var(--blue)}
+.kx tr.arch-bar td{padding:10px 12px;background:var(--soft)}
+.kx td.archc{white-space:nowrap}
+.kx table.sv tr.sv-bad td.lbl{color:var(--red)}
